@@ -273,19 +273,28 @@
 
   function applyDeck() { document.body.classList.toggle('classic', Store.get('deck2', 'classic') === 'classic'); }
 
-  // Fit the player's hand to the screen width: overlap only as much as needed.
+  // Fit the player's hand to the screen width. Cards overlap only as much as needed;
+  // groups (gin melds) keep their own spacing; if even tight overlap won't fit, cards shrink.
   function fitHands(root) {
     for (const h of root.querySelectorAll('.hand')) {
-      const cards = [...h.querySelectorAll('.card')];
-      if (cards.length < 2) continue;
-      const w = cards[0].getBoundingClientRect().width;
-      const gaps = [...h.querySelectorAll('.gap')].reduce((a, g) => a + g.getBoundingClientRect().width, 0);
-      const avail = h.clientWidth - 24 - gaps;
-      const strip = Math.max(w * 0.36, Math.min(w * 0.82, (avail - w) / (cards.length - 1)));
-      const ml = (strip - w) + 'px';
-      cards.forEach((c, i) => { c.style.marginLeft = (i === 0 || (c.previousElementSibling && c.previousElementSibling.classList.contains('gap'))) ? '0' : ml; });
+      h.style.removeProperty('--cw');
+      const all = [...h.querySelectorAll('.card')];
+      if (!all.length) continue;
+      const grpEls = [...h.querySelectorAll('.grp')];
+      const groups = grpEls.length ? grpEls : [h];
+      const n = all.length, g = groups.length;
+      let w = all[0].getBoundingClientRect().width;
+      const extra = grpEls.length ? g * 22 : 0;
+      const avail = h.clientWidth - 24 - extra;
+      const minS = 0.34;
+      if (g * w + (n - g) * w * minS > avail) { w = Math.floor(avail / (g + (n - g) * minS)); h.style.setProperty('--cw', w + 'px'); }
+      const strip = n > g ? Math.max(w * minS, Math.min(w * 0.8, (avail - g * w) / (n - g))) : w;
+      for (const grp of groups) [...grp.querySelectorAll('.card')].forEach((c, i) => { c.style.marginLeft = i === 0 ? '0' : (strip - w) + 'px'; });
     }
   }
+  // play an entrance animation only the first time a given card appears
+  const animated = new Set();
+  App.animOnce = key => { if (animated.has(key)) return false; if (animated.size > 400) animated.clear(); animated.add(key); return true; };
   App.fitHands = fitHands;
 
   window.addEventListener('resize', () => fitHands(document));

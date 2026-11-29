@@ -47,7 +47,7 @@
     function flashNews() {
       const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
       react(fresh);
-      const big = fresh.filter(l => /declares|barrel|Samosval|bolt|concedes|raises/i.test(l));
+      const big = fresh.filter(l => /declares|barrel|Samosval|raises/i.test(l));
       if (big.length) A.toast(A.prettyLog(big[big.length - 1]), 2200);
     }
 
@@ -58,15 +58,15 @@
         if ((m = l.match(/^(.+) bids (\d+)\.$/)) && +m[2] >= 125) fx.react(idx(m[1]), '😏', 'bold', 0.55);
         else if ((m = l.match(/^(.+) passes\.$/))) fx.react(idx(m[1]), '😌', 'cautious', 0.2);
         else if ((m = l.match(/^(.+) wins the auction at/))) { fx.react(idx(m[1]), '😎', 'win', 0.45); }
-        else if ((m = l.match(/^(.+) declares the/))) { fx.react(idx(m[1]), '😏', 'marriage', 0.9); A.sfx('score'); }
+        else if ((m = l.match(/^(.+) declares the/))) { fx.react(idx(m[1]), '😏', null); A.sfx('score'); }
         else if ((m = l.match(/^(.+) concedes/))) fx.react(idx(m[1]), '🤷', 'concede', 0.8);
         else if ((m = l.match(/^(.+) scored \d+ — contract \d+ (made|FAILED)/))) {
           const p = idx(m[1]), made = m[2] === 'made';
           if (made) { fx.react(p, '😎', 'made', 0.8); A.sfx(p === 0 ? 'big' : 'card'); }
           else { fx.react(p, '😩', 'down', 0.9); for (const q of [1, 2]) if (q !== p && Math.random() < 0.5) fx.react(q, '😏', 'laugh', 0.5); A.sfx(p === 0 ? 'bad' : 'score'); }
         }
-        else if ((m = l.match(/^(.+) climbs onto the barrel/))) fx.react(idx(m[1]), '😅', 'barrel', 0.9);
-        else if ((m = l.match(/^Samosval! (.+) hit/))) { const p = idx(m[1]); fx.react(p, '😱', 'samosval', 1); for (const q of [1, 2]) if (q !== p) fx.react(q, '😂', 'laugh', 0.6); }
+        else if ((m = l.match(/^(.+) climbs onto the barrel/))) fx.react(idx(m[1]), '😅', null);
+        else if ((m = l.match(/^Samosval! (.+) hit/))) { const p = idx(m[1]); fx.react(p, '😱', null); for (const q of [1, 2]) if (q !== p) fx.react(q, '😂', 'laugh', 0.6); }
         else if ((m = l.match(/^(.+) gets a bolt/))) fx.react(idx(m[1]), '😑', null);
         else if ((m = l.match(/^(.+) is knocked off the barrel/))) fx.react(idx(m[1]), '😤', 'lose', 0.8);
         else if ((m = l.match(/^(.+) reaches 1000 and wins/))) {
@@ -122,7 +122,7 @@
       // play / roundEnd
       const show = ui.showLast && st.lastTrick ? st.lastTrick.cards : st.trick;
       const winner = ui.showLast && st.lastTrick ? st.lastTrick.winner : null;
-      const cards = show.map((t, i) => H(t.c, { cls: `s${t.p} ${winner === t.p ? 'win' : ''} ${!ui.showLast && i === show.length - 1 ? 'fly' + t.p : ''}` })).join('');
+      const cards = show.map((t, i) => H(t.c, { cls: `s${t.p} ${winner === t.p ? 'win' : ''} ${!ui.showLast && i === show.length - 1 && A.animOnce('t' + st.round + '-' + st.done + '-' + t.c) ? 'fly' + t.p : ''}` })).join('');
       const dName = st.declarer != null ? A.esc(P[st.declarer].name) : '';
       return `<div class="sidebox"><div class="lbl">Contract</div><div class="count" style="font-size:34px">${st.contract}</div><div class="lbl">${dName}</div></div>
         <div class="trick" ${ui.showLast ? 'data-act="skip"' : ''}>${cards}</div>

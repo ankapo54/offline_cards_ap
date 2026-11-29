@@ -20,14 +20,16 @@
         const ev = st.events.slice(ui.seenEv); ui.seenEv = st.events.length;
         const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
         const go = fresh.filter(l => / says go\./.test(l));
-        if (ev.length && st.phase === 'peg') { const e = ev[ev.length - 1]; A.toast(`${A.esc(e.p === 0 ? 'You' : P[e.p].name)}: ${A.esc(e.why.replace(/ \(count \d+\)/, ''))} — ${e.pts}`, 2200); }
-        else if (go.length && st.phase === 'peg') A.toast(A.prettyLog(go[go.length - 1]), 1600);
+        // your own scores show as a toast; opponents announce theirs in a speech bubble (one message each)
+        const mine = ev.filter(e => e.p === 0);
+        if (mine.length && st.phase === 'peg') { const e = mine[mine.length - 1]; A.toast(`${A.esc(e.why.replace(/ \(count \d+\)/, ''))} — you score ${e.pts}`, 2000); }
+        for (const l of go) { const q = P.findIndex(p => l.startsWith(p.name + ' says go')); if (q > 0) A.fx.react(q, '🙅', 'Go.', 1); }
         for (const e of ev) {
           if (st.phase !== 'peg' && st.phase !== 'gameOver') continue;
           const kind = e.why.replace(/ \(count \d+\)/, '');
           if (e.p !== 0) {
             const call = { 'Fifteen': 'Fifteen two!', 'Pair': 'Pair!', 'Pair royal': 'Pair royal!', 'Double pair royal': 'Double pair royal!!', 'Thirty-one': 'Thirty-one!', 'Go': 'Go!', 'His heels': 'His heels!' }[kind.split(' + ')[0]] || (/Run/.test(kind) ? kind + '!' : null);
-            if (call) A.fx.react(e.p, e.pts >= 4 ? '😁' : '😄', call, 0.85);
+            A.fx.react(e.p, e.pts >= 4 ? '😁' : '😄', (call || kind) + ' +' + e.pts, 1);
           } else A.sfx(e.pts >= 4 ? 'big' : 'score');
         }
         for (const l of fresh) if (/^Hand \d+:/.test(l)) A.sfx('deal');
@@ -148,7 +150,7 @@
         const seq = ui.lastSeq || st.peg.seq;
         const own = seqOwners(seq);
         const cnt = ui.lastSeq ? ui.lastSeq.reduce((a, c) => a + X.val(c), 0) : st.peg.count;
-        const seqHTML = seq.map((c, k) => `<div class="pegcard">${H(c, { cls: !ui.lastSeq && k === seq.length - 1 ? 'fly' + (own[k] === 0 ? 0 : own[k] === 1 ? 1 : 2) : '' })}<div class="peglbl" style="color:${COLORS[own[k]]}">${own[k] === 0 ? 'You' : A.esc(P[own[k]].name)}</div></div>`).join('');
+        const seqHTML = seq.map((c, k) => `<div class="pegcard">${H(c, { cls: !ui.lastSeq && k === seq.length - 1 && A.animOnce('p' + st.hand + '-' + c) ? 'fly' + (own[k] === 0 ? 0 : own[k] === 1 ? 1 : 2) : '' })}<div class="peglbl" style="color:${COLORS[own[k]]}">${own[k] === 0 ? 'You' : A.esc(P[own[k]].name)}</div></div>`).join('');
         return `${left}<div class="sidebox"><div class="lbl">Count</div><div class="count">${cnt}</div></div>
           <div class="cardrow tight" ${ui.lastSeq ? 'data-act="skip"' : ''} style="min-width:calc(var(--cw)*2);padding-bottom:18px">${seqHTML || '<div class="card slot"></div>'}</div>`;
       }

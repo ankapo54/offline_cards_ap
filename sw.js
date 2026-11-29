@@ -1,5 +1,5 @@
 // Offline cache: everything the app needs is stored on first visit.
-const VERSION = 'cardtable-v3';
+const VERSION = 'cardtable-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './css/style.css',
   './js/cards.js', './js/thousand.js', './js/gin.js', './js/cribbage.js', './js/app.js', './js/fx.js',
   './js/ui-thousand.js', './js/ui-gin.js', './js/ui-cribbage.js',

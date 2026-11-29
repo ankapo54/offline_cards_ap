@@ -90,13 +90,13 @@
       }
       const sorted = G.sortHand(st.hands[0]);
       let handHTML = '';
-      let i = 0;
       const legalSel = st.phase === 'discard' && st.turn === 0;
       for (const m of sorted.melds) {
-        for (const c of m.slice().sort((a, b) => G.rn(a) - G.rn(b))) handHTML += H(c, { act: 'card', cls: cardCls(c, legalSel) });
-        handHTML += '<div class="gap"></div>'; i++;
+        const isSet = m.every(c => G.rn(c) === G.rn(m[0]));
+        handHTML += `<div class="grp meld"><span class="glbl">${isSet ? 'Set' : 'Run'}</span>${m.slice().sort((a, b) => G.rn(a) - G.rn(b)).map(c => H(c, { act: 'card', cls: cardCls(c, legalSel) })).join('')}</div>`;
       }
-      for (const c of sorted.cards.slice(sorted.meldCount)) handHTML += H(c, { act: 'card', cls: cardCls(c, legalSel) });
+      const dead = sorted.cards.slice(sorted.meldCount);
+      if (dead.length) handHTML += `<div class="grp dead"><span class="glbl">Deadwood ${dead.reduce((a, c) => a + G.val(c), 0)}</span>${dead.map(c => H(c, { act: 'card', cls: cardCls(c, legalSel) })).join('')}</div>`;
       const dwNow = st.hands[0].length === 10 ? G.dw(st.hands[0]) : (bestDiscardInfo() || { d: '-' }).d;
       const lead = P[0].score === P[1].score ? -1 : P[0].score > P[1].score ? 0 : 1;
       return `<div class="bar"><button class="btn ghost small" data-act="home">‹ Menu</button><span class="title">Gin Rummy · Hand ${st.hand}</span><span class="spacer"></span>
@@ -113,7 +113,7 @@
           </div></div>
           <div class="center">
             <div class="pile ${canDrawStock ? 'tap' : ''}" ${canDrawStock ? 'data-act="stock"' : ''}><div class="lbl">Stock · ${st.stock.length}${st.stock.length <= 4 ? ' (dead at 2!)' : ''}</div>${st.stock.length ? H(null, { back: true }) : '<div class="card slot"></div>'}</div>
-            <div class="pile ${canDrawPile ? 'tap' : ''}" ${canDrawPile ? 'data-act="pile"' : ''}><div class="lbl">Discard pile</div>${top ? H(top, { cls: st.lastDiscardBy === 1 && st.turn === 0 && (st.phase === 'draw' || st.phase === 'offer') ? 'fly1' : '' }) : '<div class="card slot"></div>'}</div>
+            <div class="pile ${canDrawPile ? 'tap' : ''}" ${canDrawPile ? 'data-act="pile"' : ''}><div class="lbl">Discard pile · ${st.discard.length}</div><div class="dpile">${st.discard.slice(-4, -1).map(c => H(c, { cls: 'under' })).join('')}${top ? H(top, { cls: st.lastDiscardBy === 1 && A.animOnce('d' + st.hand + '-' + st.discard.length + '-' + top) ? 'fly1' : '' }) : '<div class="card slot"></div>'}</div></div>
           </div>
           <div class="info">
             <div class="prompt" style="${myTurn ? 'color:var(--gold)' : ''}">${pr}</div>
@@ -143,7 +143,7 @@
         if (a === 'pass') { G.offerPass(st, 0); return R.done(); }
       }
       if (st.phase === 'draw') {
-        if (a === 'stock') { G.drawStock(st, 0); ui.sel = null; return R.done(); }
+        if (a === 'stock') { G.drawStock(st, 0); ui.sel = null; A.toast(`You drew ${A.cname(st.lastStockCard)}`, 2000); return R.done(); }
         if (a === 'pile') { G.drawDiscard(st, 0); ui.sel = null; return R.done(); }
       }
       if (st.phase === 'discard') {

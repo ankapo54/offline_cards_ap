@@ -93,14 +93,16 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .hand .card.sel { transform: translateY(-22px); box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0,0,0,.4); }
 .hand .card.dim { filter: brightness(.86) saturate(.7); }
 .hand .card.legal { transform: translateY(-8px); }
-.hand .card.new { box-shadow: 0 0 0 3px #7fd3ff, 0 4px 10px rgba(0,0,0,.35); }
+.hand .card.new { transform: translateY(-20px); box-shadow: 0 0 0 4px #2f9bff, 0 0 22px 4px rgba(47,155,255,.85); }
+.hand .card.new::after { content: 'NEW'; position: absolute; left: 3px; bottom: 4px; background: #2f9bff; color: #fff; font: 800 11px -apple-system, sans-serif; padding: 2px 5px; border-radius: 5px; z-index: 3; }
+.hand .card.new.sel { transform: translateY(-28px); }
 .hand .card.meld { }
 .tagrow { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .tag { background: var(--panel); padding: 4px 10px; border-radius: 8px; font-size: 14px; }
 .tag b { color: var(--gold); }
 
 /* ---------- cards ---------- */
-.card { width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * .08); background: #fffefa; color: #141414; position: relative; flex: none;
+.card { isolation: isolate; width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * .08); background: #fffefa; color: #141414; position: relative; flex: none;
   box-shadow: 0 2px 6px rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.16); overflow: hidden; font-family: Georgia, "Times New Roman", serif; }
 .card .cr, .card .cb { position: absolute; width: calc(var(--cw) * .22); text-align: center; line-height: .95; z-index: 2; }
 .card .cr { top: calc(var(--cw) * .045); left: calc(var(--cw) * .025); }
@@ -245,3 +247,14 @@ body:not(.classic) .sym-D { color: #7fb2ff; } body:not(.classic) .sym-C { color:
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 80; overflow: hidden; }
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall linear forwards; }
 @keyframes fall { to { top: 110vh; transform: rotate(720deg) translateX(40px); } }
+
+/* gin meld groups */
+.hand .grp { display: flex; align-items: flex-end; padding: 20px 6px 6px; margin: 0 4px; border-radius: 12px; position: relative; flex: none; }
+.hand .grp.meld { background: rgba(143,227,168,.16); box-shadow: inset 0 0 0 2px rgba(143,227,168,.6); }
+.hand .grp.dead { background: rgba(0,0,0,.18); box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); }
+.hand .grp .glbl { position: absolute; top: 3px; left: 9px; font: 700 12px -apple-system, sans-serif; color: #bff0cc; letter-spacing: .3px; white-space: nowrap; }
+.hand .grp.dead .glbl { color: var(--muted); }
+.hand .grp .card:first-of-type { margin-left: 0; }
+/* fanned discard pile */
+.dpile { display: flex; align-items: flex-end; }
+.dpile .card.under { margin-right: calc(var(--cw) * -.72); filter: brightness(.92); }
