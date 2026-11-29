@@ -277,3 +277,12 @@ body:not(.classic) .sym-D { color: #7fb2ff; } body:not(.classic) .sym-C { color:
 .meldbox .mown i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .hand .card.must { box-shadow: 0 0 0 4px #ff9a3c, 0 0 18px rgba(255,154,60,.9); }
 .hand .card.must::before { content: 'MELD ME'; position: absolute; left: 3px; top: 44%; background: #ff9a3c; color: #fff; font: 800 10px -apple-system, sans-serif; padding: 2px 4px; border-radius: 4px; z-index: 3; }
+
+/* rummy hand groups */
+.hand .grp.lay { background: rgba(127,211,255,.14); box-shadow: inset 0 0 0 2px rgba(127,211,255,.55); }
+.hand .grp.lay .glbl { color: #bfe8ff; }
+.hand .grp.near { background: rgba(240,195,90,.10); box-shadow: inset 0 0 0 2px rgba(240,195,90,.35); }
+.hand .grp.near .glbl { color: #f3d98f; }
+.hand .grp .glbl[data-act] { text-decoration: underline; text-underline-offset: 2px; }
+.seg.small { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; }
+.seg.small button { padding: 4px 10px; font-size: 12px; }

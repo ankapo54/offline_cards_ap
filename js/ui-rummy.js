@@ -8,7 +8,7 @@
   function screen(st) {
     const n = st.n;
     const P = st.players;
-    const ui = { sel: [], take: null, byRank: A.Store.get('rummySort', false), modalShown: false, seen: st.log.length };
+    const ui = { sel: [], take: null, arr: A.Store.get('rummyArr', 'melds'), modalShown: false, seen: st.log.length };
     const S = {
       save() { A.Store.set('save.rummy', st); },
       leave() { RN.stop(); },
@@ -106,6 +106,39 @@
       }).join('');
     }
 
+    // Hand grouped for melding: ready melds, cards that lay off on the table, near-melds, the rest.
+    function groups() {
+      const hand = st.hands[0];
+      const pl = R5.plan(hand, st.melds, st.mustUse);
+      const out = pl.melds.map(m => m.slice());
+      const lays = [];
+      for (const l of pl.lay) { if (l.id == null && l.own >= 0) out[l.own].push(l.c); else lays.push(l.c); }
+      const ordered = cs => { const m = R5.checkMeld(cs); return m && m.type === 'run' ? R5.sortHand(cs, true).sort((a, b) => R5.rn(a) - R5.rn(b)) : R5.sortHand(cs, true); };
+      const res = out.map(cs => { const m = R5.checkMeld(cs); return { kind: 'meld', cards: ordered(cs), label: `${m ? (m.type === 'set' ? 'Set' : 'Run') : 'Meld'} · ${cs.reduce((a, c) => a + R5.val(c), 0)}` }; });
+      if (lays.length) res.push({ kind: 'lay', cards: R5.sortHand(lays), label: 'Lays off' });
+      // near-melds among the rest: pairs of a rank, then two of a suit within 2 ranks
+      let rest = pl.dead.slice();
+      const near = [];
+      const byR = {};
+      for (const c of rest) (byR[R5.rn(c)] = byR[R5.rn(c)] || []).push(c);
+      for (const k in byR) if (byR[k].length >= 2) near.push(byR[k]);
+      rest = rest.filter(c => !near.flat().includes(c));
+      const bySuit = R5.sortHand(rest);
+      for (let i = 0; i < bySuit.length - 1; i++) {
+        const a = bySuit[i], b = bySuit[i + 1];
+        if (a.slice(-1) === b.slice(-1) && R5.rn(b) - R5.rn(a) <= 2) { near.push([a, b]); i++; }
+      }
+      rest = rest.filter(c => !near.flat().includes(c));
+      for (const g of near) res.push({ kind: 'near', cards: g, label: 'Almost' });
+      if (rest.length) res.push({ kind: 'dead', cards: R5.sortHand(rest), label: 'Others' });
+      return res;
+    }
+    function groupsHTML(cardH) {
+      const canSel = myTurn() && st.phase === 'play';
+      return groups().map(g => `<div class="grp ${g.kind === 'meld' ? 'meld' : g.kind === 'lay' ? 'lay' : g.kind === 'near' ? 'near' : 'dead'}">
+          <span class="glbl" ${canSel && g.kind === 'meld' ? `data-act="selgrp" data-cards="${g.cards.join(',')}"` : ''}>${g.label}${canSel && g.kind === 'meld' ? ' · tap' : ''}</span>${g.cards.map(cardH).join('')}</div>`).join('');
+    }
+
     function render() {
       news();
       let pr = '', acts = '';
@@ -131,15 +164,15 @@
       } else if (st.phase === 'handEnd') { pr = 'Hand over.'; acts = '<button class="btn" data-act="showEnd">Scores</button>'; }
       else if (st.phase === 'gameOver') { pr = `${A.esc(P[st.winner].name)} wins!`; acts = '<button class="btn" data-act="showEnd">Result</button>'; }
 
-      const hand = R5.sortHand(st.hands[0], ui.byRank);
       const isNew = c => st.turn === 0 && st.phase === 'play' && (c === st.lastDraw || (st.lastTaken && st.lastTaken.includes(c))) && st.lastMover === 0;
-      const handHTML = hand.map(c => {
+      const cardH = c => {
         let cls = '';
         if (ui.sel.includes(c)) cls += ' sel';
         if (isNew(c)) cls += ' new';
         if (c === st.mustUse) cls += ' must';
         return H(c, { act: 'card', cls });
-      }).join('');
+      };
+      const handHTML = ui.arr === 'melds' ? groupsHTML(cardH) : R5.sortHand(st.hands[0], ui.arr === 'rank').map(cardH).join('');
       const canStock = myTurn() && st.phase === 'draw' && st.stock.length;
       return `<div class="bar"><button class="btn ghost small" data-act="home">‹ Menu</button><span class="title">Rummy 500 · Hand ${st.hand}</span><span class="spacer"></span>
           <div class="scores">${P.map((p, q) => `<span class="score" style="border-left:4px solid ${COLORS[q]}">${A.esc(p.name)}<b>${p.score}</b></span>`).join('')}</div>
@@ -157,7 +190,7 @@
             <div class="prompt" style="${myTurn() ? 'color:var(--gold)' : ''}">${pr}</div>
             <div class="actions">${acts}</div>
             <div class="tagrow"><span class="tag">This hand: <b>${st.handPts[0]}</b> melded</span><span class="tag">In hand: <b>−${st.hands[0].reduce((a, c) => a + R5.val(c), 0)}</b></span>
-              <button class="btn ghost small" data-act="sort">Sort by ${ui.byRank ? 'suit' : 'rank'}</button></div>
+              <span class="seg small">${[['melds', 'Melds'], ['suit', 'Suit'], ['rank', 'Rank']].map(([k, t]) => `<button class="${ui.arr === k ? 'on' : ''}" data-act="arr" data-k="${k}">${t}</button>`).join('')}</span></div>
             <div class="log">${st.log.slice(-2).map(A.prettyLog).join('<br>')}</div>
           </div>
           <div class="hand">${handHTML}</div>
@@ -169,7 +202,7 @@
       if (a === 'showEnd') return endModal();
       if (a === 'nextHand') { A.closeModal(); ui.modalShown = false; ui.sel = []; R5.nextHand(st); return RN.done(); }
       if (a === 'newGame') { A.closeModal(); return A.go(A.Setup('rummy')); }
-      if (a === 'sort') { ui.byRank = !ui.byRank; A.Store.set('rummySort', ui.byRank); return A.render(); }
+      if (a === 'arr') { ui.arr = d.k; A.Store.set('rummyArr', ui.arr); return A.render(); }
       if (!myTurn()) return;
       if (st.phase === 'draw') {
         if (a === 'stock') { R5.drawStock(st, 0); st.lastMover = 0; ui.take = null; A.toast(`You drew ${A.cname(st.lastDraw)}`, 1800); return RN.done(); }
@@ -183,6 +216,7 @@
       }
       if (st.phase === 'play') {
         if (a === 'card') { const i = ui.sel.indexOf(d.c); if (i >= 0) ui.sel.splice(i, 1); else ui.sel.push(d.c); return A.render(); }
+        if (a === 'selgrp') { ui.sel = d.cards.split(','); return A.render(); }
         if (a === 'clear') { ui.sel = []; return A.render(); }
         if (a === 'meld' && selMeld()) { R5.layMeld(st, 0, ui.sel.slice()); ui.sel = []; return RN.done(); }
         if (a === 'layoff' && ui.sel.length === 1) { R5.layOff(st, 0, ui.sel[0], +d.id); ui.sel = []; return RN.done(); }
