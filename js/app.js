@@ -16,16 +16,18 @@
     const attrs = (o.act ? ` data-act="${o.act}" data-c="${c}"` : '') + (o.style ? ` style="${o.style}"` : '');
     if (o.back || !c) return `<div class="card back ${o.cls || ''}"${attrs}></div>`;
     const r = c.slice(0, -1), s = c.slice(-1);
-    const red = s === 'H' || s === 'D';
     const face = r === 'J' || r === 'Q' || r === 'K';
-    const center = face ? `<span class="cc face">${r}${SYM[s]}</span>` : `<span class="cc">${SYM[s]}</span>`;
-    return `<div class="card ${red ? 'red' : ''} ${o.cls || ''}"${attrs}><span class="cr">${r}<i>${SYM[s]}</i></span>${center}<span class="cb">${r}<i>${SYM[s]}</i></span></div>`;
+    const center = face ? `<span class="cc face">${r}<small>${SYM[s]}</small></span>` : `<span class="cc">${SYM[s]}</span>`;
+    return `<div class="card s${s} ${o.cls || ''}"${attrs}><span class="cr"><b class="${r === '10' ? 'ten' : ''}">${r}</b><i>${SYM[s]}</i></span>${center}</div>`;
   }
   function backs(n, cls) { let h = ''; for (let i = 0; i < n; i++) h += `<div class="card back ${cls || ''}"></div>`; return h; }
-  function cname(c) { return c ? c.slice(0, -1) + SYM[c.slice(-1)] : ''; }
-  const YOU_VERBS = { wins: 'win', gives: 'give', takes: 'take', passes: 'pass', bids: 'bid', declares: 'declare', raises: 'raise', concedes: 'concede', has: 'have', falls: 'fall', says: 'say', is: 'are', gets: 'get', climbs: 'climb', reaches: 'reach', goes: 'go', knocks: 'knock', opens: 'open', deals: 'deal', scores: 'score' };
-  function youGrammar(s) { return String(s).replace(/\bYou (wins|gives|takes|passes|bids|declares|raises|concedes|has|falls|says|is|gets|climbs|reaches|goes|knocks|opens|deals|scores)\b/g, (m, v) => 'You ' + YOU_VERBS[v]).replace(/\bYou failed\b/g, 'You failed'); }
-  function prettyLog(s) { return esc(youGrammar(s)).replace(/\b(10|[2-9AJQK])([SHDC])\b/g, (m, r, su) => r + SYM[su]); }
+  function cname(c) { return c ? `<b class="sym-${c.slice(-1)}">${c.slice(0, -1)}${SYM[c.slice(-1)]}</b>` : ''; }
+  const YOU_VERBS = { wins: 'win', gives: 'give', takes: 'take', passes: 'pass', bids: 'bid', declares: 'declare', raises: 'raise', concedes: 'concede', has: 'have', falls: 'fall', says: 'say', is: 'are', gets: 'get', climbs: 'climb', reaches: 'reach', goes: 'go', knocks: 'knock', opens: 'open', deals: 'deal', scores: 'score', draws: 'draw', discards: 'discard', plays: 'play', uses: 'use' };
+  function youGrammar(s) { return String(s).replace(/\bYou (wins|gives|takes|passes|bids|declares|raises|concedes|has|falls|says|is|gets|climbs|reaches|goes|knocks|opens|deals|scores|draws|discards|plays|uses)\b/g, (m, v) => 'You ' + YOU_VERBS[v]).replace(/\bYou failed\b/g, 'You failed'); }
+  function prettyLog(s) {
+    return esc(youGrammar(s)).replace(/\b(10|[2-9AJQK])([SHDC])\b/g, (m, r, su) => `<b class="sym-${su}">${r}${SYM[su]}</b>`)
+      .replace(/([♠♥♦♣])(?![^<]*<\/b>)/g, ch => `<b class="sym-${{ '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }[ch]}">${ch}</b>`);
+  }
 
   let toastTimer = null;
   function toast(msg, ms) {
@@ -68,6 +70,7 @@
     render() {
       const root = document.getElementById('app');
       root.innerHTML = this.screen.render();
+      fitHands(root);
       if (this.screen.after) this.screen.after(root);
     },
     playerName() { return Store.get('name', 'You') || 'You'; },
@@ -116,8 +119,12 @@
         <div class="tiles">${tiles}</div>
         <div class="settings">
           <label>Your name <input id="nm" value="${esc(App.playerName())}" maxlength="14"></label>
-          <label>Bot speed <select id="spd">
-            ${[['slow', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${Store.get('speed', 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}
+          <label>Game pace <select id="spd">
+            ${[['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${Store.get('speed2', 'relaxed') === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select></label>
+          <label>Card colours <select id="deck">
+            <option value="four" ${Store.get('deck', 'four') === 'four' ? 'selected' : ''}>Four colours (♦ blue, ♣ green)</option>
+            <option value="classic" ${Store.get('deck', 'four') === 'classic' ? 'selected' : ''}>Classic red / black</option>
           </select></label>
         </div>
         <div class="fine">Bots never peek: they reason only from cards that have been played, discarded or shown, the same as you do. Each opponent has their own style, and close decisions vary a little, so no two games play out the same.</div>
@@ -127,7 +134,9 @@
       const nm = root.querySelector('#nm');
       nm.addEventListener('change', () => Store.set('name', nm.value.trim() || 'You'));
       const sp = root.querySelector('#spd');
-      sp.addEventListener('change', () => Store.set('speed', sp.value));
+      sp.addEventListener('change', () => Store.set('speed2', sp.value));
+      const dk = root.querySelector('#deck');
+      dk.addEventListener('change', () => { Store.set('deck', dk.value); applyDeck(); App.render(); });
     },
     act(a, d) {
       if (a === 'new') App.go(Setup(d.g));
@@ -194,7 +203,7 @@
   }
 
   // ----- shared game-screen helpers -----
-  App.speed = () => ({ slow: 1.6, normal: 1, fast: 0.45 }[Store.get('speed', 'normal')] || 1);
+  App.speed = () => ({ relaxed: 1.6, normal: 1, fast: 0.5 }[Store.get('speed2', 'relaxed')] || 1.6);
   App.Setup = Setup;
 
   // Runner: drives bot turns with delays, holds (e.g. showing a finished trick) and idle hooks.
@@ -208,7 +217,7 @@
         if (App.screen !== S) return;
         if (r.holdMs) {
           const ms = r.holdMs;
-          timer = setTimeout(() => { r.holdMs = 0; if (hooks.release) hooks.release(); if (App.screen !== S) return; App.render(); r.next(); }, ms * App.speed());
+          timer = setTimeout(r.release, ms * App.speed());
           return;
         }
         if (hooks.botTurn()) {
@@ -224,12 +233,33 @@
       },
       done() { S.save(); App.render(); r.next(); },
       hold(ms) { r.holdMs = ms; },
+      holding() { return r.holdMs > 0; },
+      release() { clearTimeout(timer); timer = null; r.holdMs = 0; if (hooks.release) hooks.release(); if (App.screen !== S) return; App.render(); r.next(); },
       stop() { clearTimeout(timer); timer = null; },
     };
     return r;
   };
 
+  function applyDeck() { document.body.classList.toggle('classic', Store.get('deck', 'four') === 'classic'); }
+
+  // Fit the player's hand to the screen width: overlap only as much as needed.
+  function fitHands(root) {
+    for (const h of root.querySelectorAll('.hand')) {
+      const cards = [...h.querySelectorAll('.card')];
+      if (cards.length < 2) continue;
+      const w = cards[0].getBoundingClientRect().width;
+      const gaps = [...h.querySelectorAll('.gap')].reduce((a, g) => a + g.getBoundingClientRect().width, 0);
+      const avail = h.clientWidth - 24 - gaps;
+      const strip = Math.max(w * 0.36, Math.min(w * 0.82, (avail - w) / (cards.length - 1)));
+      const ml = (strip - w) + 'px';
+      cards.forEach((c, i) => { c.style.marginLeft = (i === 0 || (c.previousElementSibling && c.previousElementSibling.classList.contains('gap'))) ? '0' : ml; });
+    }
+  }
+  App.fitHands = fitHands;
+
+  window.addEventListener('resize', () => fitHands(document));
   window.addEventListener('load', () => {
+    applyDeck();
     App.home();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
   });

@@ -13,13 +13,13 @@
       render, act,
       after() {
         const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
-        const t = fresh.filter(l => /takes|passes/.test(l) && !l.startsWith(P[0].name));
-        if (t.length) A.toast(A.prettyLog(t[t.length - 1]), 1500);
+        const t = fresh.filter(l => /takes|passes|draws|discards/.test(l) && !l.startsWith(P[0].name + ' '));
+        if (t.length) A.toast(A.prettyLog(t[t.length - 1]), 1900);
       },
     };
     const R = A.makeRunner(S, {
       botTurn: () => ['offer', 'draw', 'discard'].includes(st.phase) && st.turn === 1,
-      delay: () => st.phase === 'discard' ? 950 : 800,
+      delay: () => st.phase === 'discard' ? 1700 : 1400,
       doBot() {
         if (st.phase === 'offer') { if (G.aiDraw(st, 1) === 'discard') G.offerTake(st, 1); else G.offerPass(st, 1); }
         else if (st.phase === 'draw') { if (G.aiDraw(st, 1) === 'discard') G.drawDiscard(st, 1); else G.drawStock(st, 1); }
@@ -90,7 +90,7 @@
           </div></div>
           <div class="center">
             <div class="pile ${canDrawStock ? 'tap' : ''}" ${canDrawStock ? 'data-act="stock"' : ''}><div class="lbl">Stock · ${st.stock.length}${st.stock.length <= 4 ? ' (dead at 2!)' : ''}</div>${st.stock.length ? H(null, { back: true }) : '<div class="card slot"></div>'}</div>
-            <div class="pile ${canDrawPile ? 'tap' : ''}" ${canDrawPile ? 'data-act="pile"' : ''}><div class="lbl">Discard pile</div>${top ? H(top) : '<div class="card slot"></div>'}</div>
+            <div class="pile ${canDrawPile ? 'tap' : ''}" ${canDrawPile ? 'data-act="pile"' : ''}><div class="lbl">Discard pile</div>${top ? H(top, { cls: st.lastDiscardBy === 1 && st.turn === 0 && (st.phase === 'draw' || st.phase === 'offer') ? 'fly1' : '' }) : '<div class="card slot"></div>'}</div>
           </div>
           <div class="info">
             <div class="prompt" style="${myTurn ? 'color:var(--gold)' : ''}">${pr}</div>

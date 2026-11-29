@@ -7,39 +7,63 @@
 
   function screen(st) {
     const n = st.n || 2;
-    const ui = { sel: [], modalShown: false, seenEv: 0, lastSeq: null, shownItem: null, seen: st.log.length };
+    const ui = { sel: [], modalShown: false, seenEv: 0, lastSeq: null, seen: st.log.length, cnt: null, cntTimer: null };
     const P = st.players;
     const S = {
       save() { A.Store.set('save.cribbage', st); },
-      leave() { R.stop(); },
+      leave() { R.stop(); clearTimeout(ui.cntTimer); },
       render, act,
       after() {
         if (ui.seenEv > st.events.length) ui.seenEv = 0;
         const ev = st.events.slice(ui.seenEv); ui.seenEv = st.events.length;
         const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
         const go = fresh.filter(l => / says go\./.test(l));
-        if (ev.length && st.phase === 'peg') { const e = ev[ev.length - 1]; A.toast(`${A.esc(P[e.p].name)}: ${A.esc(e.why.replace(/ \(count \d+\)/, ''))} — ${e.pts}`, 1700); }
-        else if (go.length && st.phase === 'peg') A.toast(A.esc(go[go.length - 1]), 1200);
+        if (ev.length && st.phase === 'peg') { const e = ev[ev.length - 1]; A.toast(`${A.esc(e.p === 0 ? 'You' : P[e.p].name)}: ${A.esc(e.why.replace(/ \(count \d+\)/, ''))} — ${e.pts}`, 2200); }
+        else if (go.length && st.phase === 'peg') A.toast(A.prettyLog(go[go.length - 1]), 1600);
       },
     };
     const R = A.makeRunner(S, {
       botTurn: () => (st.phase === 'discard' && st.discarded.some((d, q) => q > 0 && !d)) || (st.phase === 'peg' && st.turn !== 0),
-      delay: () => st.phase === 'discard' ? 400 : 900,
+      delay: () => st.phase === 'discard' ? 400 : 1500,
       doBot() {
         if (st.phase === 'discard') { for (let q = 1; q < n; q++) if (!st.discarded[q]) X.discardToCrib(st, q, X.aiDiscard(st, q)); }
         else if (st.phase === 'peg') pegAndHold(st.turn, X.aiPeg(st, st.turn));
       },
       release: () => { ui.lastSeq = null; },
       idle() {
-        if (st.phase === 'show' && st.show.step === 0) { X.showNext(st); S.save(); A.render(); return R.next(); }
-        if (st.phase === 'gameOver' && !ui.modalShown) { ui.modalShown = true; setTimeout(endModal, 600); }
+        if (st.phase === 'show' && !ui.cnt) startCount();
+        if (st.phase === 'gameOver' && !ui.modalShown) { ui.modalShown = true; setTimeout(endModal, 1200); }
       },
     });
 
+    // ----- counting walkthrough -----
+    function startCount() {
+      ui.cnt = { step: st.show.step, i: 0, done: false };
+      A.render();
+      tickCount(900);
+    }
+    function tickCount(ms) {
+      clearTimeout(ui.cntTimer);
+      ui.cntTimer = setTimeout(() => {
+        if (A.screen !== S || !ui.cnt || ui.cnt.done) return;
+        const items = st.show.order[ui.cnt.step].res.items;
+        if (ui.cnt.i < items.length) { ui.cnt.i++; A.render(); tickCount(1400); return; }
+        finishCount();
+      }, ms * A.speed());
+    }
+    function finishCount() {
+      clearTimeout(ui.cntTimer);
+      ui.cnt.i = st.show.order[ui.cnt.step].res.items.length;
+      ui.cnt.done = true;
+      X.showNext(st);
+      S.save(); A.render(); R.next();
+    }
+
     function pegAndHold(p, c) {
       const prev = st.peg.seq.concat([c]);
+      ui.lastWho = ui.lastWho || [];
       X.pegPlay(st, p, c);
-      if (st.phase !== 'peg' || st.peg.seq.length === 0) { ui.lastSeq = prev; R.hold(1400); }
+      if (st.phase !== 'peg' || st.peg.seq.length === 0) { ui.lastSeq = prev; R.hold(2400); }
     }
 
     function board() {
@@ -64,8 +88,34 @@
         <div class="nm">${A.esc(pl.name)}${st.dealer === q ? ' <span class="badge">crib</span>' : ''}</div>
         <div class="st">${pe ? pe.style : ''}</div>
         <div class="backs">${A.backs(cardsLeft)}</div>
-        ${played.length ? `<div class="cardrow tight">${played.map(c => H(c, { cls: 'mini' })).join('')}</div>` : ''}
+        ${played.length ? `<div class="cardrow tight">${played.map(c => H(c)).join('')}</div>` : ''}
       </div>`;
+    }
+
+    // who played each card of the current pegging sequence
+    function seqOwners(seq) {
+      const hist = st.peg.history;
+      return seq.map(c => { for (let i = hist.length - 1; i >= 0; i--) if (hist[i].c === c) return hist[i].p; return 0; });
+    }
+
+    function showPanel() {
+      const order = st.show.order;
+      let step, i, done;
+      if (ui.cnt) ({ step, i, done } = ui.cnt);
+      else { step = Math.max(0, st.show.step - 1); i = order[step].res.items.length; done = true; }
+      const it = order[step];
+      const items = it.res.items;
+      const cur = i > 0 ? items[i - 1] : null;
+      const hl = new Set(cur ? cur.cards : []);
+      const who = it.who === 0 ? 'Your' : A.esc(P[it.who].name) + "'s";
+      const cards = it.cards.map(c => H(c, { cls: hl.has(c) ? 'hl' : '' })).join('');
+      const starter = H(st.starter, { cls: hl.has(st.starter) ? 'hl' : '' });
+      let run = 0;
+      const lines = items.slice(0, i).map((x, k) => { run += x.pts; return `<div class="on ${k === i - 1 ? 'cur' : ''}">${x.kind} <b>${x.pts}</b> → ${run}</div>`; }).join('');
+      const total = done ? `<div class="tot">${it.res.total === 0 ? 'Nothing — 0' : 'Total ' + it.res.total}</div>` : '';
+      return `<div class="pile" data-act="skipCount"><div class="lbl" style="font-size:16px">${who} ${it.what}${it.what === 'crib' ? '' : ''} · ${step + 1} of ${order.length}</div>
+          <div class="row" style="gap:10px;padding-top:16px">${cards}<div style="width:18px"></div><div class="pile"><div class="lbl">starter</div>${starter}</div></div></div>
+        <div class="countlist">${lines || (done ? '' : '<div class="on">Counting…</div>')}${total}</div>`;
     }
 
     function center() {
@@ -77,18 +127,13 @@
       }
       if (st.phase === 'peg') {
         const seq = ui.lastSeq || st.peg.seq;
+        const own = seqOwners(seq);
         const cnt = ui.lastSeq ? ui.lastSeq.reduce((a, c) => a + X.val(c), 0) : st.peg.count;
+        const seqHTML = seq.map((c, k) => `<div class="pegcard">${H(c, { cls: !ui.lastSeq && k === seq.length - 1 ? 'fly' + (own[k] === 0 ? 0 : own[k] === 1 ? 1 : 2) : '' })}<div class="peglbl" style="color:${COLORS[own[k]]}">${own[k] === 0 ? 'You' : A.esc(P[own[k]].name)}</div></div>`).join('');
         return `${left}<div class="sidebox"><div class="lbl">Count</div><div class="count">${cnt}</div></div>
-          <div class="cardrow tight" style="min-width:calc(var(--cw)*2)">${seq.map(c => H(c, { cls: 'pop' })).join('') || '<div class="card slot"></div>'}</div>`;
+          <div class="cardrow tight" ${ui.lastSeq ? 'data-act="skip"' : ''} style="min-width:calc(var(--cw)*2);padding-bottom:18px">${seqHTML || '<div class="card slot"></div>'}</div>`;
       }
-      if (st.phase === 'show' || st.phase === 'handEnd' || (st.phase === 'gameOver' && st.show)) {
-        const step = st.show.step;
-        const it = st.show.order[Math.max(0, step - 1)];
-        const who = it.who === 0 ? 'Your' : A.esc(P[it.who].name) + "'s";
-        const items = it.res.items.map(x => `<span>${x.kind} ${x.pts}${x.cards ? ' · ' + x.cards.map(A.cname).join(' ') : ''}</span>`).join('') || '<span>Nineteen (nothing)</span>';
-        return `${left}<div class="pile"><div class="lbl">${who} ${it.what} — <b style="color:var(--gold);font-size:20px">${it.res.total}</b></div>
-          <div class="row">${it.cards.map(c => H(c)).join('')}</div><div class="items" style="max-width:560px;text-align:center">${items}</div></div>`;
-      }
+      if ((st.phase === 'show' || st.phase === 'handEnd' || st.phase === 'gameOver') && st.show) return showPanel();
       return left;
     }
 
@@ -102,18 +147,18 @@
           acts = `<button class="btn" data-act="toss" ${ui.sel.length === k ? '' : 'disabled'}>Send to crib</button>`;
         } else pr = 'Waiting…';
       } else if (st.phase === 'peg') {
-        if (ui.lastSeq) pr = 'Count resets.';
+        if (ui.lastSeq) pr = `Count resets. <span style="font-weight:400;color:var(--muted)">(tap the cards to continue)</span>`;
         else if (st.turn === 0) pr = `Your play — keep the count at 31 or under.`;
         else pr = `${A.esc(P[st.turn].name)} to play…`;
       } else if (st.phase === 'show') {
-        pr = 'The count'; acts = `<button class="btn" data-act="showNext">Next count ›</button>`;
+        if (ui.cnt && ui.cnt.done) { pr = 'Counted.'; acts = `<button class="btn" data-act="showNext">Next hand to count ›</button>`; }
+        else { pr = 'Counting… <span style="font-weight:400;color:var(--muted)">(tap the cards to skip)</span>'; }
       } else if (st.phase === 'handEnd') {
-        pr = 'Hand complete.'; acts = `<button class="btn" data-act="nextHand">Next hand ›</button>`;
+        pr = 'All hands counted.'; acts = `<button class="btn" data-act="nextHand">Deal next hand ›</button>`;
       } else if (st.phase === 'gameOver') {
         pr = `${A.esc(P[st.winner].name)} wins!`; acts = `<button class="btn" data-act="showEnd">Result</button>`;
       }
       const myTurn = (st.phase === 'discard' && !st.discarded[0]) || (st.phase === 'peg' && st.turn === 0 && !ui.lastSeq);
-      // hand
       let cards = [];
       if (st.phase === 'discard') cards = st.hands[0];
       else if (st.phase === 'peg') cards = st.peg.hands[0];
@@ -124,7 +169,7 @@
         if (legal) cls = legal.includes(c) ? 'legal' : 'dim';
         return H(c, { act: 'card', cls });
       }).join('');
-      const myPlayed = st.phase === 'peg' && st.peg.played[0].length ? `<span class="tag">Played: ${st.peg.played[0].map(A.cname).join(' ')}</span>` : '';
+      const myPlayed = st.phase === 'peg' && st.peg.played[0].length ? `<span class="tag">You played: ${st.peg.played[0].map(A.cname).join(' ')}</span>` : '';
       const opps = []; for (let q = 1; q < n; q++) opps.push(oppPanel(q));
       return `<div class="bar"><button class="btn ghost small" data-act="home">‹ Menu</button><span class="title">Cribbage · Hand ${st.hand}</span><span class="spacer"></span>
           <div class="scores">${P.map((p, q) => `<span class="score" style="border-left:4px solid ${COLORS[q]}">${A.esc(p.name)}<b>${p.score}</b></span>`).join('')}</div>
@@ -147,8 +192,10 @@
       if (a === 'history') return historyModal();
       if (a === 'showEnd') return endModal();
       if (a === 'newGame') { A.closeModal(); return A.go(A.Setup('cribbage')); }
-      if (a === 'showNext' && st.phase === 'show') { X.showNext(st); return R.done(); }
-      if (a === 'nextHand' && st.phase === 'handEnd') { ui.sel = []; ui.seenEv = 0; X.nextHand(st); return R.done(); }
+      if (a === 'skip') { if (R.holding()) R.release(); return; }
+      if (a === 'skipCount' && st.phase === 'show' && ui.cnt && !ui.cnt.done) return finishCount();
+      if (a === 'showNext' && st.phase === 'show' && ui.cnt && ui.cnt.done) { return startCount(); }
+      if (a === 'nextHand' && st.phase === 'handEnd') { ui.sel = []; ui.seenEv = 0; ui.cnt = null; X.nextHand(st); return R.done(); }
       if (st.phase === 'discard' && !st.discarded[0]) {
         const k = X.tossCount(st);
         if (a === 'card') {

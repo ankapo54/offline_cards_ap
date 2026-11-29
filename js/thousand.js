@@ -15,7 +15,7 @@
   const PTS = { '9': 0, 'J': 2, 'Q': 3, 'K': 4, '10': 10, 'A': 11 };
   const MARR = { S: 40, C: 60, D: 80, H: 100 };
   const SUITS = ['S', 'C', 'D', 'H'];
-  const BARREL = 880, WIN = 1000;
+  const BARREL = 880, WIN = 1000, FREE_CONCEDES = 2;
 
   const r = c => c.slice(0, -1);
   const s = c => c.slice(-1);
@@ -163,7 +163,7 @@
         { name: humanName || 'You', human: true },
         { name: ps[0].name, human: false, persona: ps[0].id },
         { name: ps[1].name, human: false, persona: ps[1].id },
-      ].map(pl => Object.assign(pl, { score: 0, bolts: 0, barrel: false, barrelTries: 0 })),
+      ].map(pl => Object.assign(pl, { score: 0, bolts: 0, barrel: false, barrelTries: 0, freeConcedes: FREE_CONCEDES })),
       dealer: C.randInt(3), round: 0, history: [], log: [], winner: null,
     };
     startRound(st);
@@ -249,10 +249,13 @@
     st.log.push(`${st.players[d].name} gives one card to each opponent and plays for ${contract}.`);
   }
 
+  function freeLeft(st, p) { const pl = st.players[p]; return pl.freeConcedes == null ? FREE_CONCEDES : pl.freeConcedes; }
   function concede(st) {
-    const d = st.declarer;
-    st.log.push(`${st.players[d].name} concedes the hand (−${st.contract}).`);
-    scoreRound(st, true);
+    const d = st.declarer, pl = st.players[d];
+    const free = freeLeft(st, d) > 0;
+    if (free) pl.freeConcedes = freeLeft(st, d) - 1;
+    st.log.push(free ? `${pl.name} concedes for free (${pl.freeConcedes} free concede${pl.freeConcedes === 1 ? '' : 's'} left).` : `${pl.name} concedes the hand (−${st.contract}).`);
+    scoreRound(st, true, free);
   }
 
   function legalPlays(st, p) {
@@ -292,7 +295,7 @@
 
   function round5(x) { return Math.round(x / 5) * 5; }
 
-  function scoreRound(st, conceded) {
+  function scoreRound(st, conceded, free) {
     const d = st.declarer, c = st.contract, P = st.players;
     const before = P.map(p => p.score);
     const delta = [0, 0, 0];
@@ -308,6 +311,9 @@
             if (pl.score + c >= WIN) { delta[q] = c; winner = q; }
             else { notes.push(`${pl.name} made ${c} on the barrel but it is not enough to reach 1000.`); }
           } else delta[q] = c;
+        } else if (free) {
+          delta[q] = 0;
+          notes.push(`${pl.name} used a free concede: no penalty.`);
         } else {
           delta[q] = -c;
           if (pl.barrel) { pl.barrel = false; pl.barrelTries = 0; notes.push(`${pl.name} falls off the barrel.`); }
@@ -362,12 +368,12 @@
     // samosval
     for (const pl of P) if (pl.score === 555) { pl.score = 0; notes.push(`Samosval! ${pl.name} hit exactly 555 and drops to 0.`); }
     const rec = {
-      round: st.round, declarer: d, contract: c, made, conceded, pts: st.pts.slice(),
+      round: st.round, declarer: d, contract: c, made, conceded, free: !!free, pts: st.pts.slice(),
       delta: P.map((p, q) => p.score - before[q]), scores: P.map(p => p.score), notes,
     };
     st.history.push(rec);
     st.lastResult = rec;
-    st.log.push(conceded ? `Hand conceded.` : `${P[d].name} scored ${st.pts[d]} — contract ${c} ${made ? 'made' : 'FAILED'}.`);
+    st.log.push(conceded ? `Hand conceded${free ? ' (free)' : ''}.` : `${P[d].name} scored ${st.pts[d]} — contract ${c} ${made ? 'made' : 'FAILED'}.`);
     for (const n of notes) st.log.push(n);
     if (winner !== null) { st.winner = winner; st.phase = 'gameOver'; st.log.push(`${P[winner].name} reaches 1000 and wins!`); }
     else st.phase = 'roundEnd';
@@ -537,7 +543,7 @@
     const dist = best.dist.concat(sampleDeclarer(hand, unknown, p, best.g, n * 2, st.contract));
     const pMake = probAtLeast(dist, st.contract, pe.bias);
     const barrelMust = st.players[p].barrel && st.contract < 120;
-    if (pMake < 0.15 && !barrelMust) return { action: 'concede' };
+    if (pMake < (freeLeft(st, p) > 0 ? 0.3 : 0.15) && !barrelMust) return { action: 'concede' };
     let contract = st.contract;
     const opts = raiseOptions(st);
     for (const v of opts) {
@@ -551,7 +557,7 @@
 
   // Helper for the human: suggestion of max bid from current hand rules
   const T = {
-    PERSONAS, MARR, PTS, SUITS, RANKS, BARREL, WIN, newGame, startRound, nextRound, legalBids, applyBid, raiseOptions,
+    PERSONAS, MARR, PTS, FREE_CONCEDES, freeLeft, SUITS, RANKS, BARREL, WIN, newGame, startRound, nextRound, legalBids, applyBid, raiseOptions,
     finishTalon, concede, legalPlays, playCard, canDeclare, marriagesIn, maxBidFor, aiBid, aiTalon, aiPlay, trickWinner,
     _sampleDeclarer: sampleDeclarer, _cheapestGifts: cheapestGifts, _deck: deck,
     pts, ord, sortHand(hand, trump) {

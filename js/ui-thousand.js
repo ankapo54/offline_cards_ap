@@ -12,11 +12,11 @@
       leave() { R.stop(); },
       render,
       act,
-      after() { flashNews(); },
+      after() { flashNews(); const r = document.querySelector('.sheet .rows'); if (r) r.scrollTop = r.scrollHeight; },
     };
     const R = A.makeRunner(S, {
       botTurn: () => (st.phase === 'bid' && st.bid.turn !== 0) || (st.phase === 'talon' && st.declarer !== 0) || (st.phase === 'play' && st.turn !== 0),
-      delay: () => st.phase === 'talon' ? 1800 : st.phase === 'bid' ? 900 : 750,
+      delay: () => st.phase === 'talon' ? 2600 : st.phase === 'bid' ? 1500 : 1400,
       doBot,
       release: () => { ui.showLast = false; },
       idle,
@@ -31,7 +31,7 @@
     }
     function playAndHold(p, c) {
       T.playCard(st, p, c);
-      if (!st.trick.length) { ui.showLast = true; R.hold(st.phase === 'play' ? 1300 : 1600); }
+      if (!st.trick.length) { ui.showLast = true; R.hold(st.phase === 'play' ? 2300 : 2600); }
     }
 
     function idle() {
@@ -85,11 +85,12 @@
       // play / roundEnd
       const show = ui.showLast && st.lastTrick ? st.lastTrick.cards : st.trick;
       const winner = ui.showLast && st.lastTrick ? st.lastTrick.winner : null;
-      const cards = show.map(t => H(t.c, { cls: `s${t.p} ${winner === t.p ? 'win' : ''}` })).join('');
+      const cards = show.map((t, i) => H(t.c, { cls: `s${t.p} ${winner === t.p ? 'win' : ''} ${!ui.showLast && i === show.length - 1 ? 'fly' + t.p : ''}` })).join('');
       const dName = st.declarer != null ? A.esc(P[st.declarer].name) : '';
       return `<div class="sidebox"><div class="lbl">Contract</div><div class="count" style="font-size:34px">${st.contract}</div><div class="lbl">${dName}</div></div>
-        <div class="trick">${cards}</div>
-        ${trumpBox()}`;
+        <div class="trick" ${ui.showLast ? 'data-act="skip"' : ''}>${cards}</div>
+        ${trumpBox()}
+        ${st.phase === 'play' && st.lastTrick && !ui.showLast ? '<button class="btn ghost small lastbtn" data-act="lastTrick">Last trick</button>' : ''}`;
     }
     function prompt() {
       if (st.phase === 'bid') {
@@ -111,10 +112,10 @@
         const need = !ui.gift[0] ? `Tap a card to give ${A.esc(P[1].name)}.` : !ui.gift[1] ? `Now a card for ${A.esc(P[2].name)}.` : 'Set your contract and play.';
         return [need, `<div class="stepper"><button data-act="cm">−</button><span class="v">${ui.contract}</span><button data-act="cp">+</button></div>
           <button class="btn" data-act="playfor" ${ready ? '' : 'disabled'}>Play for ${ui.contract}</button>
-          <button class="btn danger" data-act="concede">${ui.confirmConcede ? `Tap again: concede −${st.contract}` : 'Concede'}</button>`];
+          <button class="btn danger" data-act="concede">${concedeLabel()}</button>`];
       }
       if (st.phase === 'play') {
-        if (ui.showLast) { const w = st.lastTrick.winner; return [`${w === 0 ? 'You take' : A.esc(P[w].name) + ' takes'} the trick.`, '']; }
+        if (ui.showLast) { const w = st.lastTrick.winner; return [`${w === 0 ? 'You take' : A.esc(P[w].name) + ' takes'} the trick. <span style="font-weight:400;color:var(--muted)">(tap the cards to continue)</span>`, '']; }
         if (st.turn !== 0) return [`${A.esc(P[st.turn].name)} to play…`, ''];
         let m = 'Your turn — tap a card.';
         const decl = st.hands[0].filter(c => T.willDeclare(st, 0, c));
@@ -125,6 +126,28 @@
       if (st.phase === 'roundEnd') return ['Round over.', `<button class="btn" data-act="showResult">See scores</button>`];
       if (st.phase === 'gameOver') return [`${A.esc(P[st.winner].name)} wins!`, `<button class="btn" data-act="showResult">Final scores</button>`];
       return ['', ''];
+    }
+    function concedeLabel() {
+      const free = T.freeLeft(st, 0);
+      if (ui.confirmConcede) return free > 0 ? `Tap again: concede free (${free - 1} left after)` : `Tap again: concede −${st.contract}`;
+      return free > 0 ? `Concede free (${free} left)` : `Concede (−${st.contract})`;
+    }
+    function sheet() {
+      const short = n => A.esc(n.length > 7 ? n.slice(0, 7) : n);
+      const sign = v => v > 0 ? '+' + v : String(v);
+      let rows = '';
+      for (const h of st.history) {
+        const res = h.conceded ? (h.free ? 'free concede' : 'conceded') : h.made ? '✓ made' : '✗ down';
+        rows += `<tr class="lbl"><td colspan="3">R${h.round} · ${short(P[h.declarer].name)} ${h.contract} ${res}</td></tr>
+          <tr>${h.scores.map((sc, q) => `<td><b>${sc}</b><small class="${h.delta[q] > 0 ? 'pos' : h.delta[q] < 0 ? 'neg' : ''}">${sign(h.delta[q])}</small></td>`).join('')}</tr>`;
+      }
+      if (st.phase === 'bid' || st.phase === 'talon' || st.phase === 'play') {
+        const lbl = st.phase === 'bid' ? `bidding · ${st.bid.high}` : `${short(P[st.declarer].name)} plays ${st.contract}${st.trump ? ' · trump ' + SYM[st.trump] : ''}`;
+        rows += `<tr class="lbl now"><td colspan="3">R${st.round} now · ${lbl}</td></tr>
+          <tr class="now">${P.map((_, q) => `<td>${st.phase === 'play' ? st.pts[q] : '—'}<small>${st.phase === 'play' ? 'taken' : ''}</small></td>`).join('')}</tr>`;
+      }
+      const foot = P.map(p => `${A.esc(p.name)}: free concedes ${p.freeConcedes == null ? T.FREE_CONCEDES : p.freeConcedes}${p.bolts ? ` · bolts ${p.bolts}` : ''}${p.barrel ? ` · barrel ${p.barrelTries}/3` : ''}`).join('<br>');
+      return `<aside class="sheet"><h4>Score sheet</h4><div class="rows"><table><tr>${P.map(p => `<th>${short(p.name)}</th>`).join('')}</tr>${rows}</table></div><div class="foot">${foot}</div></aside>`;
     }
     function hand() {
       const h = T.sortHand(st.hands[0]);
@@ -145,7 +168,7 @@
       const logLines = st.log.slice(-2).map(A.prettyLog).join('<br>');
       return `<div class="bar"><button class="btn ghost small" data-act="home">‹ Menu</button><span class="title">1000 · Round ${st.round}</span><span class="spacer"></span>
           <div class="scores">${scoreBar()}</div><button class="btn ghost small" data-act="history">History</button></div>
-        <div class="table">
+        <div class="tablewrap"><div class="table">
           <div class="opps">${oppPanel(1)}${oppPanel(2)}</div>
           <div class="center">${center()}</div>
           <div class="info">
@@ -155,12 +178,17 @@
             <div class="log">${logLines}</div>
           </div>
           <div class="hand">${hand()}</div>
-        </div>`;
+        </div>${sheet()}</div>`;
     }
 
     // ---------- actions ----------
     function act(a, d) {
       if (a === 'history') return historyModal();
+      if (a === 'skip') { if (R.holding()) R.release(); return; }
+      if (a === 'lastTrick' && st.lastTrick) {
+        return A.modal(`<h3>Last trick</h3><div class="cardrow">${st.lastTrick.cards.map(t => `<div style="text-align:center">${H(t.c)}<div class="notes">${A.esc(P[t.p].name)}${t.p === st.lastTrick.winner ? ' ★' : ''}</div></div>`).join('')}</div>
+          <div class="btns"><button class="btn" data-act="closeModal">Close</button></div>`);
+      }
       if (a === 'showResult') { ui.modalShown = true; return roundModal(); }
       if (a === 'nextRound') { A.closeModal(); ui.modalShown = false; ui.gift = [null, null]; ui.contract = null; ui.bidVal = null; T.nextRound(st); return R.done(); }
       if (a === 'newGame') { A.closeModal(); return A.go(A.Setup('thousand')); }

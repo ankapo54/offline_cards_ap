@@ -179,6 +179,7 @@
     const c = st.stock.pop();
     st.hands[p].push(c); st.justTook = null; st.lastDrawSource = 'stock'; st.lastStockCard = c;
     st.phase = 'discard';
+    st.log.push(`${st.players[p].name} draws from the stock.`);
   }
   function drawDiscard(st, p) {
     if (st.phase !== 'draw' || st.turn !== p || !st.discard.length) throw new Error('not draw');
@@ -204,6 +205,8 @@
     st.discard.push(c);
     C.removeCard(st.oppHas[1 - p], c);
     st.justTook = null;
+    st.lastDiscardBy = p;
+    if (!knock) st.log.push(`${st.players[p].name} discards ${c}.`);
     if (knock) { endHand(st, p, false); return; }
     if (st.stock.length <= 2) {
       st.log.push('Only two cards left in the stock: the hand is dead.');

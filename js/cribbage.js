@@ -36,9 +36,12 @@
       let hi = lo; while (cnt[hi + 1]) hi++;
       const len = hi - lo + 1;
       if (len >= 3) {
-        let mult = 1; for (let r = lo; r <= hi; r++) mult *= cnt[r];
-        const cs = all.filter(c => rn(c) >= lo && rn(c) <= hi);
-        for (let k = 0; k < mult; k++) items.push({ kind: `Run of ${len}`, pts: len, cards: cs });
+        // one item per distinct run (double runs are listed separately)
+        const pickRun = (r, acc) => {
+          if (r > hi) { items.push({ kind: `Run of ${len}`, pts: len, cards: acc.slice() }); return; }
+          for (const c of all) if (rn(c) === r) { acc.push(c); pickRun(r + 1, acc); acc.pop(); }
+        };
+        pickRun(lo, []);
       }
     }
     // flush
