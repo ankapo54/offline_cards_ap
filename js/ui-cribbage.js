@@ -13,18 +13,28 @@
       save() { A.Store.set('save.cribbage', st); },
       leave() { R.stop(); clearTimeout(ui.cntTimer); },
       render, act,
-      after() {
+      after() {},
+    };
+    function news() {
         if (ui.seenEv > st.events.length) ui.seenEv = 0;
         const ev = st.events.slice(ui.seenEv); ui.seenEv = st.events.length;
         const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
         const go = fresh.filter(l => / says go\./.test(l));
         if (ev.length && st.phase === 'peg') { const e = ev[ev.length - 1]; A.toast(`${A.esc(e.p === 0 ? 'You' : P[e.p].name)}: ${A.esc(e.why.replace(/ \(count \d+\)/, ''))} — ${e.pts}`, 2200); }
         else if (go.length && st.phase === 'peg') A.toast(A.prettyLog(go[go.length - 1]), 1600);
-      },
-    };
+        for (const e of ev) {
+          if (st.phase !== 'peg' && st.phase !== 'gameOver') continue;
+          const kind = e.why.replace(/ \(count \d+\)/, '');
+          if (e.p !== 0) {
+            const call = { 'Fifteen': 'Fifteen two!', 'Pair': 'Pair!', 'Pair royal': 'Pair royal!', 'Double pair royal': 'Double pair royal!!', 'Thirty-one': 'Thirty-one!', 'Go': 'Go!', 'His heels': 'His heels!' }[kind.split(' + ')[0]] || (/Run/.test(kind) ? kind + '!' : null);
+            if (call) A.fx.react(e.p, e.pts >= 4 ? '😁' : '😄', call, 0.85);
+          } else A.sfx(e.pts >= 4 ? 'big' : 'score');
+        }
+        for (const l of fresh) if (/^Hand \d+:/.test(l)) A.sfx('deal');
+    }
     const R = A.makeRunner(S, {
       botTurn: () => (st.phase === 'discard' && st.discarded.some((d, q) => q > 0 && !d)) || (st.phase === 'peg' && st.turn !== 0),
-      delay: () => st.phase === 'discard' ? 400 : 1500,
+      delay: () => st.phase === 'discard' ? 400 : (X.legalPeg(st, st.turn).length === 1 ? 650 : 1050),
       doBot() {
         if (st.phase === 'discard') { for (let q = 1; q < n; q++) if (!st.discarded[q]) X.discardToCrib(st, q, X.aiDiscard(st, q)); }
         else if (st.phase === 'peg') pegAndHold(st.turn, X.aiPeg(st, st.turn));
@@ -40,14 +50,14 @@
     function startCount() {
       ui.cnt = { step: st.show.step, i: 0, done: false };
       A.render();
-      tickCount(900);
+      tickCount(600);
     }
     function tickCount(ms) {
       clearTimeout(ui.cntTimer);
       ui.cntTimer = setTimeout(() => {
         if (A.screen !== S || !ui.cnt || ui.cnt.done) return;
         const items = st.show.order[ui.cnt.step].res.items;
-        if (ui.cnt.i < items.length) { ui.cnt.i++; A.render(); tickCount(1400); return; }
+        if (ui.cnt.i < items.length) { ui.cnt.i++; A.sfx('card'); A.render(); tickCount(1000); return; }
         finishCount();
       }, ms * A.speed());
     }
@@ -55,7 +65,11 @@
       clearTimeout(ui.cntTimer);
       ui.cnt.i = st.show.order[ui.cnt.step].res.items.length;
       ui.cnt.done = true;
+      const it = st.show.order[ui.cnt.step], tot = it.res.total;
+      if (it.who !== 0) { if (tot >= 12) A.fx.react(it.who, '😍', 'big', 0.9); else if (tot === 0) A.fx.react(it.who, '😑', 'nothing', 0.8); }
+      else { if (tot > 0) A.sfx(tot >= 12 ? 'big' : 'score'); if (tot >= 12) for (let q = 1; q < n; q++) A.fx.react(q, '😮', 'nice', 0.8); }
       X.showNext(st);
+      if (st.phase === 'gameOver') celebrate();
       S.save(); A.render(); R.next();
     }
 
@@ -63,7 +77,9 @@
       const prev = st.peg.seq.concat([c]);
       ui.lastWho = ui.lastWho || [];
       X.pegPlay(st, p, c);
-      if (st.phase !== 'peg' || st.peg.seq.length === 0) { ui.lastSeq = prev; R.hold(2400); }
+      A.sfx('card');
+      if (st.phase !== 'peg' || st.peg.seq.length === 0) { ui.lastSeq = prev; R.hold(1600); }
+      if (st.phase === 'gameOver') celebrate();
     }
 
     function board() {
@@ -85,10 +101,13 @@
       const cardsLeft = st.phase === 'peg' ? pg.hands[q].length : (st.phase === 'discard' ? st.hands[q].length : 0);
       const played = st.phase === 'peg' ? pg.played[q] : [];
       return `<div class="opp ${isTurn ? 'turn' : ''}" style="border-top:3px solid ${COLORS[q]}">
-        <div class="nm">${A.esc(pl.name)}${st.dealer === q ? ' <span class="badge">crib</span>' : ''}</div>
-        <div class="st">${pe ? pe.style : ''}</div>
-        <div class="backs">${A.backs(cardsLeft)}</div>
-        ${played.length ? `<div class="cardrow tight">${played.map(c => H(c)).join('')}</div>` : ''}
+        ${A.fx.avatar(pl.persona, q, { thinking: isTurn })}
+        <div class="meta">
+          <div class="nm">${A.esc(pl.name)}${st.dealer === q ? ' <span class="badge">crib</span>' : ''}</div>
+          <div class="st">${pe ? pe.style : ''}</div>
+          <div class="backs">${A.backs(cardsLeft)}</div>
+          ${played.length ? `<div class="cardrow tight">${played.map(c => H(c)).join('')}</div>` : ''}
+        </div>
       </div>`;
     }
 
@@ -138,6 +157,7 @@
     }
 
     function render() {
+      news();
       let pr = '', acts = '';
       const k = X.tossCount(st);
       const cribOwner = st.dealer === 0 ? 'your crib' : `${A.esc(P[st.dealer].name)}'s crib`;
@@ -211,6 +231,10 @@
       }
     }
 
+    function celebrate() {
+      if (st.winner === 0) { A.fx.confetti(); A.sfx('win'); for (let q = 1; q < n; q++) A.fx.react(q, '👏', 'gamelose', 0.9); }
+      else A.fx.react(st.winner, '🥳', 'gamewin', 1);
+    }
     function endModal() {
       const f = st.final;
       if (!st.statsDone) { st.statsDone = true; S.save(); A.recordResult('cribbage', P.slice(1).map(p => p.name + (n === 3 ? ' (3p)' : '')), st.winner === 0); }

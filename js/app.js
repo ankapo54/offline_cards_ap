@@ -8,7 +8,7 @@
     del(k) { try { localStorage.removeItem(PREFIX + k); } catch (e) { } },
   };
 
-  const SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+  const SYM = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
   function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
 
   function cardHTML(c, o) {
@@ -16,14 +16,37 @@
     const attrs = (o.act ? ` data-act="${o.act}" data-c="${c}"` : '') + (o.style ? ` style="${o.style}"` : '');
     if (o.back || !c) return `<div class="card back ${o.cls || ''}"${attrs}></div>`;
     const r = c.slice(0, -1), s = c.slice(-1);
-    const face = r === 'J' || r === 'Q' || r === 'K';
-    const center = face ? `<span class="cc face">${r}<small>${SYM[s]}</small></span>` : `<span class="cc">${SYM[s]}</span>`;
-    return `<div class="card s${s} ${o.cls || ''}"${attrs}><span class="cr"><b class="${r === '10' ? 'ten' : ''}">${r}</b><i>${SYM[s]}</i></span>${center}</div>`;
+    const sym = SYM[s];
+    let body;
+    if (r === 'J' || r === 'Q' || r === 'K') {
+      body = `<div class="fr"><i class="tl">${sym}</i><span class="who">${COURT[r]}</span><i class="br">${sym}</i></div>`;
+    } else if (r === 'A') {
+      body = `<span class="pip ace" style="left:50%;top:50%">${sym}</span>`;
+    } else {
+      body = PIPS[r].map(([x, y, f]) => `<span class="pip${f ? ' f' : ''}" style="left:${x}%;top:${y}%">${sym}</span>`).join('');
+    }
+    const idx = `<b>${r}</b><i>${sym}</i>`;
+    return `<div class="card s${s} r${r} ${o.cls || ''}"${attrs}><span class="cr">${idx}</span>${body}<span class="cb">${idx}</span></div>`;
   }
+  // classic pip layouts: [x%, y%, flipped]
+  const L = 35.5, M = 50, R = 64.5, T = 23, B = 77, Y = y => T + (B - T) * y;
+  const PIPS = {
+    2: [[M, T], [M, B, 1]],
+    3: [[M, T], [M, 50], [M, B, 1]],
+    4: [[L, T], [R, T], [L, B, 1], [R, B, 1]],
+    5: [[L, T], [R, T], [M, 50], [L, B, 1], [R, B, 1]],
+    6: [[L, T], [R, T], [L, 50], [R, 50], [L, B, 1], [R, B, 1]],
+    7: [[L, T], [R, T], [M, Y(.25)], [L, 50], [R, 50], [L, B, 1], [R, B, 1]],
+    8: [[L, T], [R, T], [M, Y(.25)], [L, 50], [R, 50], [M, Y(.75), 1], [L, B, 1], [R, B, 1]],
+    9: [[L, T], [R, T], [L, Y(1 / 3)], [R, Y(1 / 3)], [M, 50], [L, Y(2 / 3), 1], [R, Y(2 / 3), 1], [L, B, 1], [R, B, 1]],
+    10: [[L, T], [R, T], [M, Y(1 / 6)], [L, Y(1 / 3)], [R, Y(1 / 3)], [L, Y(2 / 3), 1], [R, Y(2 / 3), 1], [M, Y(5 / 6), 1], [L, B, 1], [R, B, 1]],
+  };
+  const COURT = { K: '🤴', Q: '👸', J: '💂' };
+
   function backs(n, cls) { let h = ''; for (let i = 0; i < n; i++) h += `<div class="card back ${cls || ''}"></div>`; return h; }
   function cname(c) { return c ? `<b class="sym-${c.slice(-1)}">${c.slice(0, -1)}${SYM[c.slice(-1)]}</b>` : ''; }
   const YOU_VERBS = { wins: 'win', gives: 'give', takes: 'take', passes: 'pass', bids: 'bid', declares: 'declare', raises: 'raise', concedes: 'concede', has: 'have', falls: 'fall', says: 'say', is: 'are', gets: 'get', climbs: 'climb', reaches: 'reach', goes: 'go', knocks: 'knock', opens: 'open', deals: 'deal', scores: 'score', draws: 'draw', discards: 'discard', plays: 'play', uses: 'use' };
-  function youGrammar(s) { return String(s).replace(/\bYou (wins|gives|takes|passes|bids|declares|raises|concedes|has|falls|says|is|gets|climbs|reaches|goes|knocks|opens|deals|scores|draws|discards|plays|uses)\b/g, (m, v) => 'You ' + YOU_VERBS[v]).replace(/\bYou failed\b/g, 'You failed'); }
+  function youGrammar(s) { return String(s).replace(/(\bYou\b[^.]*?\band) (takes|plays|gives|raises)\b/g, (m, a, v) => a + ' ' + v.slice(0, -1).replace(/e$/, 'e')).replace(/\bYou (wins|gives|takes|passes|bids|declares|raises|concedes|has|falls|says|is|gets|climbs|reaches|goes|knocks|opens|deals|scores|draws|discards|plays|uses)\b/g, (m, v) => 'You ' + YOU_VERBS[v]).replace(/\bYou failed\b/g, 'You failed'); }
   function prettyLog(s) {
     return esc(youGrammar(s)).replace(/\b(10|[2-9AJQK])([SHDC])\b/g, (m, r, su) => `<b class="sym-${su}">${r}${SYM[su]}</b>`)
       .replace(/([♠♥♦♣])(?![^<]*<\/b>)/g, ch => `<b class="sym-${{ '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }[ch]}">${ch}</b>`);
@@ -120,11 +143,15 @@
         <div class="settings">
           <label>Your name <input id="nm" value="${esc(App.playerName())}" maxlength="14"></label>
           <label>Game pace <select id="spd">
-            ${[['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${Store.get('speed2', 'relaxed') === v ? 'selected' : ''}>${l}</option>`).join('')}
+            ${[['relaxed', 'Relaxed'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${Store.get('speed3', 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}
           </select></label>
           <label>Card colours <select id="deck">
-            <option value="four" ${Store.get('deck', 'four') === 'four' ? 'selected' : ''}>Four colours (♦ blue, ♣ green)</option>
-            <option value="classic" ${Store.get('deck', 'four') === 'classic' ? 'selected' : ''}>Classic red / black</option>
+            <option value="classic" ${Store.get('deck2', 'classic') === 'classic' ? 'selected' : ''}>Classic red / black</option>
+            <option value="four" ${Store.get('deck2', 'classic') === 'four' ? 'selected' : ''}>Four colours</option>
+          </select></label>
+          <label>Sound <select id="snd">
+            <option value="on" ${Store.get('sound', 'on') === 'on' ? 'selected' : ''}>On</option>
+            <option value="off" ${Store.get('sound', 'on') === 'off' ? 'selected' : ''}>Off</option>
           </select></label>
         </div>
         <div class="fine">Bots never peek: they reason only from cards that have been played, discarded or shown, the same as you do. Each opponent has their own style, and close decisions vary a little, so no two games play out the same.</div>
@@ -134,9 +161,11 @@
       const nm = root.querySelector('#nm');
       nm.addEventListener('change', () => Store.set('name', nm.value.trim() || 'You'));
       const sp = root.querySelector('#spd');
-      sp.addEventListener('change', () => Store.set('speed2', sp.value));
+      sp.addEventListener('change', () => Store.set('speed3', sp.value));
       const dk = root.querySelector('#deck');
-      dk.addEventListener('change', () => { Store.set('deck', dk.value); applyDeck(); App.render(); });
+      dk.addEventListener('change', () => { Store.set('deck2', dk.value); applyDeck(); App.render(); });
+      const sn = root.querySelector('#snd');
+      sn.addEventListener('change', () => { Store.set('sound', sn.value); if (sn.value === 'on') App.sfx('score'); });
     },
     act(a, d) {
       if (a === 'new') App.go(Setup(d.g));
@@ -203,7 +232,9 @@
   }
 
   // ----- shared game-screen helpers -----
-  App.speed = () => ({ relaxed: 1.6, normal: 1, fast: 0.5 }[Store.get('speed2', 'relaxed')] || 1.6);
+  App.speed = () => ({ relaxed: 1.45, normal: 1, fast: 0.6 }[Store.get('speed3', 'normal')] || 1);
+  // human-like jitter around a base delay
+  App.jitter = ms => ms * (0.75 + Math.random() * 0.5);
   App.Setup = Setup;
 
   // Runner: drives bot turns with delays, holds (e.g. showing a finished trick) and idle hooks.
@@ -226,7 +257,7 @@
             if (App.screen !== S) return;
             try { hooks.doBot(); } catch (e) { console.error(e); App.toast('Oops: ' + e.message); return; }
             r.done();
-          }, (hooks.delay ? hooks.delay() : 700) * App.speed());
+          }, App.jitter(hooks.delay ? hooks.delay() : 700) * App.speed());
           return;
         }
         if (hooks.idle) hooks.idle();
@@ -240,7 +271,7 @@
     return r;
   };
 
-  function applyDeck() { document.body.classList.toggle('classic', Store.get('deck', 'four') === 'classic'); }
+  function applyDeck() { document.body.classList.toggle('classic', Store.get('deck2', 'classic') === 'classic'); }
 
   // Fit the player's hand to the screen width: overlap only as much as needed.
   function fitHands(root) {

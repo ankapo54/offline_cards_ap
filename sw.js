@@ -1,7 +1,7 @@
 // Offline cache: everything the app needs is stored on first visit.
-const VERSION = 'cardtable-v2';
+const VERSION = 'cardtable-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/cards.js', './js/thousand.js', './js/gin.js', './js/cribbage.js', './js/app.js',
+  './js/cards.js', './js/thousand.js', './js/gin.js', './js/cribbage.js', './js/app.js', './js/fx.js',
   './js/ui-thousand.js', './js/ui-gin.js', './js/ui-cribbage.js',
   './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

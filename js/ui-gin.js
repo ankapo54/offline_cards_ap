@@ -11,15 +11,11 @@
       save() { A.Store.set('save.gin', st); },
       leave() { R.stop(); },
       render, act,
-      after() {
-        const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
-        const t = fresh.filter(l => /takes|passes|draws|discards/.test(l) && !l.startsWith(P[0].name + ' '));
-        if (t.length) A.toast(A.prettyLog(t[t.length - 1]), 1900);
-      },
+      after() {},
     };
     const R = A.makeRunner(S, {
       botTurn: () => ['offer', 'draw', 'discard'].includes(st.phase) && st.turn === 1,
-      delay: () => st.phase === 'discard' ? 1700 : 1400,
+      delay: () => st.phase === 'discard' ? 1000 : 850,
       doBot() {
         if (st.phase === 'offer') { if (G.aiDraw(st, 1) === 'discard') G.offerTake(st, 1); else G.offerPass(st, 1); }
         else if (st.phase === 'draw') { if (G.aiDraw(st, 1) === 'discard') G.drawDiscard(st, 1); else G.drawStock(st, 1); }
@@ -27,6 +23,29 @@
       },
       idle() { if ((st.phase === 'handEnd' || st.phase === 'gameOver') && !ui.modalShown) { ui.modalShown = true; endModal(); } },
     });
+
+    function news() {
+      const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
+      const fx = A.fx, idx = n => P.findIndex(p => p.name === n);
+      const t = fresh.filter(l => /takes|passes|draws|discards/.test(l) && !l.startsWith(P[0].name + ' '));
+      if (t.length) A.toast(A.prettyLog(t[t.length - 1]), 1700);
+      for (const l of fresh) {
+        let m;
+        if (/draws|discards|takes/.test(l)) A.sfx('card');
+        if ((m = l.match(/^(.+) takes (the upcard )?\S+/)) && idx(m[1]) === 1 && Math.random() < 0.35) fx.react(1, '😏', null);
+        if ((m = l.match(/^(.+?) (goes GIN|goes BIG GIN|knocks with \d+)\. (Knock|Gin|Big gin|Undercut): (.+) \+(\d+)/))) {
+          const k = idx(m[1]), kind = m[3], w = idx(m[4]);
+          if (w === 1) fx.react(1, kind === 'Undercut' ? '😂' : '😎', kind === 'Undercut' ? 'undercut' : kind === 'Knock' ? 'knock' : 'gin', 0.9);
+          else fx.react(1, kind === 'Undercut' ? '😤' : '😩', 'lose', 0.8);
+          A.sfx(w === 0 ? (kind === 'Knock' ? 'score' : 'big') : 'bad');
+        }
+        if ((m = l.match(/^(.+) wins the game/))) {
+          if (idx(m[1]) === 0) { A.fx.confetti(); A.sfx('win'); fx.react(1, '👏', 'gamelose', 0.9); }
+          else fx.react(1, '🥳', 'gamewin', 1);
+        }
+        if (/^Hand \d+:/.test(l)) A.sfx('deal');
+      }
+    }
 
     function bestDiscardInfo() {
       const h = st.hands[0];
@@ -36,6 +55,7 @@
     }
 
     function render() {
+      news();
       const pe = G.PERSONAS.find(x => x.id === P[1].persona);
       const myTurn = st.turn === 0 && ['offer', 'draw', 'discard'].includes(st.phase);
       const top = G.top(st);
@@ -84,9 +104,12 @@
           <button class="btn ghost small" data-act="history">History</button></div>
         <div class="table">
           <div class="opps"><div class="opp ${st.turn === 1 && ['offer', 'draw', 'discard'].includes(st.phase) ? 'turn' : ''}">
-            <div class="nm">${A.esc(P[1].name)}${st.dealer === 1 ? ' <span class="badge">dealer</span>' : ''}</div><div class="st">${pe ? pe.style : ''}</div>
-            <div class="backs">${A.backs(st.hands[1].length)}</div>
-            <div class="st">${st.oppHas[0].length ? 'Took from the pile: ' + st.oppHas[0].map(A.cname).join(' ') : ''}</div>
+            ${A.fx.avatar(P[1].persona, 1, { thinking: st.turn === 1 && ['offer', 'draw', 'discard'].includes(st.phase) })}
+            <div class="meta">
+              <div class="nm">${A.esc(P[1].name)}${st.dealer === 1 ? ' <span class="badge">dealer</span>' : ''}</div><div class="st">${pe ? pe.style : ''}</div>
+              <div class="backs">${A.backs(st.hands[1].length)}</div>
+              <div class="st">${st.oppHas[0].length ? 'Took from the pile: ' + st.oppHas[0].map(A.cname).join(' ') : ''}</div>
+            </div>
           </div></div>
           <div class="center">
             <div class="pile ${canDrawStock ? 'tap' : ''}" ${canDrawStock ? 'data-act="stock"' : ''}><div class="lbl">Stock · ${st.stock.length}${st.stock.length <= 4 ? ' (dead at 2!)' : ''}</div>${st.stock.length ? H(null, { back: true }) : '<div class="card slot"></div>'}</div>

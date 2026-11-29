@@ -12,11 +12,11 @@
       leave() { R.stop(); },
       render,
       act,
-      after() { flashNews(); const r = document.querySelector('.sheet .rows'); if (r) r.scrollTop = r.scrollHeight; },
+      after() { const r = document.querySelector('.sheet .rows'); if (r) r.scrollTop = r.scrollHeight; },
     };
     const R = A.makeRunner(S, {
       botTurn: () => (st.phase === 'bid' && st.bid.turn !== 0) || (st.phase === 'talon' && st.declarer !== 0) || (st.phase === 'play' && st.turn !== 0),
-      delay: () => st.phase === 'talon' ? 2600 : st.phase === 'bid' ? 1500 : 1400,
+      delay: () => st.phase === 'talon' ? 1700 : st.phase === 'bid' ? 950 : (T.legalPlays(st, st.turn).length === 1 ? 550 : 1000),
       doBot,
       release: () => { ui.showLast = false; },
       idle,
@@ -31,7 +31,13 @@
     }
     function playAndHold(p, c) {
       T.playCard(st, p, c);
-      if (!st.trick.length) { ui.showLast = true; R.hold(st.phase === 'play' ? 2300 : 2600); }
+      A.sfx('card');
+      if (!st.trick.length) {
+        ui.showLast = true; R.hold(st.phase === 'play' ? 1500 : 1800);
+        const w = st.lastTrick.winner, tp = st.lastTrick.cards.reduce((a, t) => a + T.pts(t.c), 0);
+        if (w !== 0 && tp >= 21) A.fx.react(w, '😄', 'win', 0.3);
+        else if (w === 0 && tp >= 21) A.fx.react(1 + Math.floor(Math.random() * 2), '😬', null);
+      }
     }
 
     function idle() {
@@ -40,8 +46,36 @@
 
     function flashNews() {
       const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
+      react(fresh);
       const big = fresh.filter(l => /declares|barrel|Samosval|bolt|concedes|raises/i.test(l));
       if (big.length) A.toast(A.prettyLog(big[big.length - 1]), 2200);
+    }
+
+    function react(lines) {
+      const fx = A.fx, idx = n => P.findIndex(p => p.name === n);
+      for (const l of lines) {
+        let m;
+        if ((m = l.match(/^(.+) bids (\d+)\.$/)) && +m[2] >= 125) fx.react(idx(m[1]), '😏', 'bold', 0.55);
+        else if ((m = l.match(/^(.+) passes\.$/))) fx.react(idx(m[1]), '😌', 'cautious', 0.2);
+        else if ((m = l.match(/^(.+) wins the auction at/))) { fx.react(idx(m[1]), '😎', 'win', 0.45); }
+        else if ((m = l.match(/^(.+) declares the/))) { fx.react(idx(m[1]), '😏', 'marriage', 0.9); A.sfx('score'); }
+        else if ((m = l.match(/^(.+) concedes/))) fx.react(idx(m[1]), '🤷', 'concede', 0.8);
+        else if ((m = l.match(/^(.+) scored \d+ — contract \d+ (made|FAILED)/))) {
+          const p = idx(m[1]), made = m[2] === 'made';
+          if (made) { fx.react(p, '😎', 'made', 0.8); A.sfx(p === 0 ? 'big' : 'card'); }
+          else { fx.react(p, '😩', 'down', 0.9); for (const q of [1, 2]) if (q !== p && Math.random() < 0.5) fx.react(q, '😏', 'laugh', 0.5); A.sfx(p === 0 ? 'bad' : 'score'); }
+        }
+        else if ((m = l.match(/^(.+) climbs onto the barrel/))) fx.react(idx(m[1]), '😅', 'barrel', 0.9);
+        else if ((m = l.match(/^Samosval! (.+) hit/))) { const p = idx(m[1]); fx.react(p, '😱', 'samosval', 1); for (const q of [1, 2]) if (q !== p) fx.react(q, '😂', 'laugh', 0.6); }
+        else if ((m = l.match(/^(.+) gets a bolt/))) fx.react(idx(m[1]), '😑', null);
+        else if ((m = l.match(/^(.+) is knocked off the barrel/))) fx.react(idx(m[1]), '😤', 'lose', 0.8);
+        else if ((m = l.match(/^(.+) reaches 1000 and wins/))) {
+          const p = idx(m[1]);
+          if (p === 0) { A.fx.confetti(); A.sfx('win'); for (const q of [1, 2]) fx.react(q, '👏', 'gamelose', 0.8); }
+          else { fx.react(p, '🥳', 'gamewin', 1); A.sfx('bad'); }
+        }
+        else if (/^Round \d+\./.test(l)) A.sfx('deal');
+      }
     }
 
     // ---------- render ----------
@@ -60,10 +94,13 @@
       const extra = st.phase === 'play' || st.phase === 'roundEnd' ? `Tricks: ${st.tricks[q]}${st.marriages[q].length ? ' · ' + st.marriages[q].map(s => SYM[s]).join('') + ' marriage' : ''}` : '';
       const role = st.declarer === q ? `<span class="badge" style="background:#3a6ea5">Declarer ${st.contract}</span>` : '';
       return `<div class="opp ${isTurn ? 'turn' : ''}">
-        <div class="nm">${A.esc(pl.name)} ${role}</div>
-        <div class="st">${pe ? pe.style : ''}</div>
-        <div class="backs">${A.backs(st.hands[q].length)}</div>
-        <div class="st">${extra}</div>
+        ${A.fx.avatar(pl.persona, q, { thinking: isTurn && st.phase !== 'roundEnd' })}
+        <div class="meta">
+          <div class="nm">${A.esc(pl.name)} ${role}</div>
+          <div class="st">${pe ? pe.style : ''}</div>
+          <div class="backs">${A.backs(st.hands[q].length)}</div>
+          <div class="st">${extra}</div>
+        </div>
         ${say ? `<div class="say pop">${say}</div>` : ''}
       </div>`;
     }
@@ -142,7 +179,7 @@
           <tr>${h.scores.map((sc, q) => `<td><b>${sc}</b><small class="${h.delta[q] > 0 ? 'pos' : h.delta[q] < 0 ? 'neg' : ''}">${sign(h.delta[q])}</small></td>`).join('')}</tr>`;
       }
       if (st.phase === 'bid' || st.phase === 'talon' || st.phase === 'play') {
-        const lbl = st.phase === 'bid' ? `bidding · ${st.bid.high}` : `${short(P[st.declarer].name)} plays ${st.contract}${st.trump ? ' · trump ' + SYM[st.trump] : ''}`;
+        const lbl = st.phase === 'bid' ? `bidding · ${st.bid.high}` : `${short(P[st.declarer].name)} ${st.declarer === 0 && P[0].name === 'You' ? 'play' : 'plays'} ${st.contract}${st.trump ? ' · trump ' + SYM[st.trump] : ''}`;
         rows += `<tr class="lbl now"><td colspan="3">R${st.round} now · ${lbl}</td></tr>
           <tr class="now">${P.map((_, q) => `<td>${st.phase === 'play' ? st.pts[q] : '—'}<small>${st.phase === 'play' ? 'taken' : ''}</small></td>`).join('')}</tr>`;
       }
@@ -161,6 +198,7 @@
       }).join('');
     }
     function render() {
+      flashNews();
       const [pr, acts] = prompt();
       const yourTurn = (st.phase === 'bid' && st.bid.turn === 0) || (st.phase === 'play' && st.turn === 0 && !ui.showLast) || (st.phase === 'talon' && st.declarer === 0);
       const yourBid = st.phase === 'bid' ? st.bid.history.filter(h => h.p === 0).pop() : null;
