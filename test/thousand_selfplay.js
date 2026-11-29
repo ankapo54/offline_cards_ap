@@ -7,8 +7,9 @@ for (let g=0; g<games; g++) {
   let guard=0;
   while (st.phase!=='gameOver' && guard++<100000) {
     const p = st.turn;
-    if (st.phase==='bid') st.bid && T.applyBid(st, st.bid.turn, T.aiBid(st, st.bid.turn));
-    else if (st.phase==='talon') { const a=T.aiTalon(st,p); if(a.action==='concede') T.concede(st); else T.finishTalon(st,a.contract,a.giveNext,a.givePrev); }
+    if (st.phase==='redeal') T.answerRedeal(st, st.turn, T.aiRedeal(st, st.turn));
+    else if (st.phase==='bid') st.bid && T.applyBid(st, st.bid.turn, T.aiBid(st, st.bid.turn));
+    else if (st.phase==='talon') { const a=T.aiTalon(st,p); if(a.action==='redeal') T.talonRedeal(st); else if(a.action==='concede') T.concede(st); else T.finishTalon(st,a.contract,a.giveNext,a.givePrev); }
     else if (st.phase==='play') { const t=Date.now(); T.playCard(st,p,T.aiPlay(st,p)); maxMove=Math.max(maxMove,Date.now()-t); }
     else if (st.phase==='roundEnd') { rounds++; const h=st.lastResult; decl++; if(h.made) made++; if(h.conceded) conceded++; T.nextRound(st); }
     if (st.round>300) break;

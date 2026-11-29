@@ -15,18 +15,19 @@
       after() { const r = document.querySelector('.sheet .rows'); if (r) r.scrollTop = r.scrollHeight; },
     };
     const R = A.makeRunner(S, {
-      botTurn: () => (st.phase === 'bid' && st.bid.turn !== 0) || (st.phase === 'talon' && st.declarer !== 0) || (st.phase === 'play' && st.turn !== 0),
-      delay: () => st.phase === 'talon' ? 1700 : st.phase === 'bid' ? 950 : (T.legalPlays(st, st.turn).length === 1 ? 550 : 1000),
+      botTurn: () => (st.phase === 'redeal' && st.turn !== 0) || (st.phase === 'bid' && st.bid.turn !== 0) || (st.phase === 'talon' && st.declarer !== 0) || (st.phase === 'play' && st.turn !== 0),
+      delay: () => st.phase === 'redeal' ? 700 : st.phase === 'talon' ? 1700 : st.phase === 'bid' ? 950 : (T.legalPlays(st, st.turn).length === 1 ? 550 : 1000),
       doBot,
       release: () => { ui.showLast = false; },
       idle,
     });
 
     function doBot() {
-      if (st.phase === 'bid') { const p = st.bid.turn; T.applyBid(st, p, T.aiBid(st, p)); }
+      if (st.phase === 'redeal') { T.answerRedeal(st, st.turn, T.aiRedeal(st, st.turn)); }
+      else if (st.phase === 'bid') { const p = st.bid.turn; T.applyBid(st, p, T.aiBid(st, p)); }
       else if (st.phase === 'talon') {
         const a = T.aiTalon(st, st.declarer);
-        if (a.action === 'concede') T.concede(st); else T.finishTalon(st, a.contract, a.giveNext, a.givePrev);
+        if (a.action === 'redeal') T.talonRedeal(st); else if (a.action === 'concede') T.concede(st); else T.finishTalon(st, a.contract, a.giveNext, a.givePrev);
       } else if (st.phase === 'play') { playAndHold(st.turn, T.aiPlay(st, st.turn)); }
     }
     function playAndHold(p, c) {
@@ -47,7 +48,7 @@
     function flashNews() {
       const fresh = st.log.slice(ui.seen); ui.seen = st.log.length;
       react(fresh);
-      const big = fresh.filter(l => /declares|barrel|Samosval|raises/i.test(l));
+      const big = fresh.filter(l => /declares|barrel|Samosval|raises|reshuffle/i.test(l));
       if (big.length) A.toast(A.prettyLog(big[big.length - 1]), 2200);
     }
 
@@ -74,7 +75,8 @@
           if (p === 0) { A.fx.confetti(); A.sfx('win'); for (const q of [1, 2]) fx.react(q, '👏', 'gamelose', 0.8); }
           else { fx.react(p, '🥳', 'gamewin', 1); A.sfx('bad'); }
         }
-        else if (/^Round \d+\./.test(l)) A.sfx('deal');
+        else if ((m = l.match(/^(.+) asks for a reshuffle/))) fx.react(idx(m[1]), '🙄', null);
+        else if (/^Round \d+\.|deals again/.test(l)) A.sfx('deal');
       }
     }
 
@@ -109,7 +111,7 @@
       return `<div class="sidebox"><div class="lbl">Trump</div><div class="trumpbox ${st.trump === 'H' || st.trump === 'D' ? 'red' : ''}">${SYM[st.trump]}</div></div>`;
     }
     function center() {
-      if (st.phase === 'bid') {
+      if (st.phase === 'bid' || st.phase === 'redeal') {
         const holder = st.bid.holder;
         return `<div class="pile"><div class="lbl">Prikup</div><div class="row">${A.backs(3)}</div></div>
           <div class="sidebox"><div class="lbl">High bid</div><div class="count">${st.bid.high}</div><div class="lbl">${A.esc(P[holder].name)}</div></div>`;
@@ -130,6 +132,11 @@
         ${st.phase === 'play' && st.lastTrick && !ui.showLast ? '<button class="btn ghost small lastbtn" data-act="lastTrick">Last trick</button>' : ''}`;
     }
     function prompt() {
+      if (st.phase === 'redeal') {
+        if (st.turn !== 0) return ['Checking hands…', ''];
+        return [`Your hand can be reshuffled (${T.redealReasons(st.hands[0]).join(', ')}). Ask for a new deal?`,
+          `<button class="btn" data-act="redealYes">Reshuffle</button><button class="btn alt" data-act="redealNo">Keep my hand</button>`];
+      }
       if (st.phase === 'bid') {
         if (st.bid.turn !== 0) return [`${A.esc(P[st.bid.turn].name)} is thinking…`, ''];
         const opts = T.legalBids(st, 0);
@@ -147,7 +154,8 @@
         if (ui.contract == null || !opts.includes(ui.contract)) ui.contract = st.contract;
         const ready = ui.gift[0] && ui.gift[1];
         const need = !ui.gift[0] ? `Tap a card to give ${A.esc(P[1].name)}.` : !ui.gift[1] ? `Now a card for ${A.esc(P[2].name)}.` : 'Set your contract and play.';
-        return [need, `<div class="stepper"><button data-act="cm">−</button><span class="v">${ui.contract}</span><button data-act="cp">+</button></div>
+        const rd = T.canRedealTalon(st) ? `<button class="btn alt" data-act="talonRedeal">Reshuffle (${T.prikupNines(st)} nines in prikup)</button>` : '';
+        return [(rd ? 'The prikup has ' + T.prikupNines(st) + ' nines — you may ask for a reshuffle, free. Or: ' : '') + need, `${rd}<div class="stepper"><button data-act="cm">−</button><span class="v">${ui.contract}</span><button data-act="cp">+</button></div>
           <button class="btn" data-act="playfor" ${ready ? '' : 'disabled'}>Play for ${ui.contract}</button>
           <button class="btn danger" data-act="concede">${concedeLabel()}</button>`];
       }
@@ -200,7 +208,7 @@
     function render() {
       flashNews();
       const [pr, acts] = prompt();
-      const yourTurn = (st.phase === 'bid' && st.bid.turn === 0) || (st.phase === 'play' && st.turn === 0 && !ui.showLast) || (st.phase === 'talon' && st.declarer === 0);
+      const yourTurn = (st.phase === 'redeal' && st.turn === 0) || (st.phase === 'bid' && st.bid.turn === 0) || (st.phase === 'play' && st.turn === 0 && !ui.showLast) || (st.phase === 'talon' && st.declarer === 0);
       const yourBid = st.phase === 'bid' ? st.bid.history.filter(h => h.p === 0).pop() : null;
       const myInfo = (st.phase === 'play' || st.phase === 'roundEnd') ? `<span class="tag">Your points: <b>${st.pts[0]}</b></span><span class="tag">Tricks: <b>${st.tricks[0]}</b></span>` : (yourBid ? `<span class="tag">You: <b>${yourBid.v === 'pass' ? 'Pass' : yourBid.v}</b></span>` : '');
       const logLines = st.log.slice(-2).map(A.prettyLog).join('<br>');
@@ -230,6 +238,8 @@
       if (a === 'showResult') { ui.modalShown = true; return roundModal(); }
       if (a === 'nextRound') { A.closeModal(); ui.modalShown = false; ui.gift = [null, null]; ui.contract = null; ui.bidVal = null; T.nextRound(st); return R.done(); }
       if (a === 'newGame') { A.closeModal(); return A.go(A.Setup('thousand')); }
+      if (st.phase === 'redeal' && st.turn === 0 && (a === 'redealYes' || a === 'redealNo')) { T.answerRedeal(st, 0, a === 'redealYes'); return R.done(); }
+      if (st.phase === 'talon' && st.declarer === 0 && a === 'talonRedeal' && T.canRedealTalon(st)) { ui.gift = [null, null]; ui.contract = null; ui.confirmConcede = false; T.talonRedeal(st); return R.done(); }
       if (st.phase === 'bid' && st.bid.turn === 0) {
         const opts = T.legalBids(st, 0);
         if (a === 'bidp') { const i = opts.indexOf(ui.bidVal); ui.bidVal = opts[Math.min(opts.length - 1, i + 1)]; return A.render(); }
@@ -290,7 +300,7 @@
 
   A.games.thousand = {
     personas: T.PERSONAS,
-    rulesNote: 'Russian rules: obligatory 100 for the player after the dealer, bids step 5, over 120 only with a marriage in hand. After the prikup the declarer may raise, gives one card to each opponent, or concedes (−bid, opponents +60). Follow suit, else trump. Marriages on your lead after the first trick. Whist points rounded to 5. Barrel at 880 (3 tries, then −120; a newcomer knocks you off −120), three bolts −120, samosval at 555, four nines = redeal.',
+    rulesNote: 'Russian rules: obligatory 100 for the player after the dealer, bids step 5, over 120 only with a marriage in hand. After the prikup the declarer may raise, gives one card to each opponent, or concedes (−bid, opponents +60). Follow suit, else trump. Marriages on your lead after the first trick. Whist points rounded to 5. Barrel at 880 (3 tries, then −120; a newcomer knocks you off −120), three bolts −120, samosval at 555, reshuffle on request: four nines, a weak hand (under 14 points or no aces/tens), or 2+ nines in the prikup.',
     start(ids) { const st = T.newGame(A.playerName(), ids); const S = screen(st); A.go(S); S.save(); S.start(); },
     resume(st) { const S = screen(st); A.go(S); S.start(); },
   };

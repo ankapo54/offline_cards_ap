@@ -5,7 +5,7 @@
 // opponent, or concedes. Must follow suit, else must trump. Marriages
 // (♠40 ♣60 ♦80 ♥100) declared by leading K or Q, not on the first trick; they
 // set trump. Barrel at 880 (3 tries, then -120; knocked off by a newcomer -120),
-// bolts (3 zero rounds = -120), "samosval" (exactly 555 -> 0), four nines = redeal.
+// bolts (3 zero rounds = -120), "samosval" (exactly 555 -> 0), reshuffle on request: four nines, weak hand, or 2+ nines in the prikup.
 (function (root) {
   'use strict';
   const C = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.Cards;
@@ -173,24 +173,58 @@
   function startRound(st) {
     st.round++;
     st.dealer = (st.dealer + 1) % 3;
-    let d, hands, prikup;
-    for (; ;) {
-      d = C.shuffle(deck());
-      hands = [d.slice(0, 7), d.slice(7, 14), d.slice(14, 21)];
-      prikup = d.slice(21);
-      const nines = hands.findIndex(h => h.filter(c => r(c) === '9').length === 4);
-      if (nines >= 0) { st.log.push(`${st.players[nines].name} has four nines: redeal.`); continue; }
-      break;
-    }
-    st.hands = hands; st.prikup = prikup; st.prikupShown = false;
+    deal(st, false);
+  }
+
+  // Reshuffle rules (all optional — the player is asked):
+  //  * four nines in hand, * a weak hand (under 14 card points, or no aces and no tens),
+  //  * the declarer finds two or more nines in the prikup.
+  function redealReasons(hand) {
+    const out = [];
+    if (hand.filter(c => r(c) === '9').length === 4) out.push('four nines');
+    const pts = hand.reduce((a, c) => a + PTS[r(c)], 0);
+    if (pts < 14) out.push(`only ${pts} points`);
+    else if (!hand.some(c => r(c) === 'A' || r(c) === '10')) out.push('no aces or tens');
+    return out;
+  }
+
+  function deal(st, again) {
+    const d = C.shuffle(deck());
+    st.hands = [d.slice(0, 7), d.slice(7, 14), d.slice(14, 21)];
+    st.prikup = d.slice(21); st.prikupShown = false;
     const opener = (st.dealer + 1) % 3;
-    st.phase = 'bid';
     st.bid = { high: 100, holder: opener, passed: [false, false, false], turn: (opener + 1) % 3, history: [{ p: opener, v: 100 }] };
     st.declarer = null; st.contract = 0; st.trump = null; st.trick = []; st.lastTrick = null;
     st.done = 0; st.pts = [0, 0, 0]; st.tricks = [0, 0, 0]; st.marriages = [[], [], []];
     st.played = []; st.voids = [{}, {}, {}]; st.publicOwn = {}; st.gifts = {}; st.giftPrikupLikely = {};
-    st.turn = st.bid.turn;
-    st.log.push(`Round ${st.round}. ${st.players[st.dealer].name} deals. ${st.players[opener].name} opens with the obligatory 100.`);
+    st.log.push(again ? `${st.players[st.dealer].name} shuffles and deals again. ${st.players[opener].name} opens with the obligatory 100.`
+      : `Round ${st.round}. ${st.players[st.dealer].name} deals. ${st.players[opener].name} opens with the obligatory 100.`);
+    st.redealQ = [opener, (opener + 1) % 3, (opener + 2) % 3].filter(p => redealReasons(st.hands[p]).length);
+    if (st.redealQ.length) { st.phase = 'redeal'; st.turn = st.redealQ[0]; }
+    else { st.phase = 'bid'; st.turn = st.bid.turn; }
+  }
+
+  function answerRedeal(st, p, yes) {
+    if (st.phase !== 'redeal' || st.redealQ[0] !== p) throw new Error('not your call');
+    if (yes) { st.log.push(`${st.players[p].name} asks for a reshuffle: ${redealReasons(st.hands[p]).join(', ')}.`); deal(st, true); return; }
+    st.redealQ.shift();
+    if (st.redealQ.length) st.turn = st.redealQ[0];
+    else { st.phase = 'bid'; st.turn = st.bid.turn; }
+  }
+
+  function prikupNines(st) { return st.prikup.filter(c => r(c) === '9').length; }
+  function canRedealTalon(st) { return st.phase === 'talon' && prikupNines(st) >= 2; }
+  function talonRedeal(st) {
+    if (!canRedealTalon(st)) throw new Error('no reshuffle');
+    st.log.push(`${st.players[st.declarer].name} asks for a reshuffle: ${prikupNines(st)} nines in the prikup.`);
+    deal(st, true);
+  }
+
+  function aiRedeal(st, p) {
+    const h = st.hands[p], why = redealReasons(h);
+    if (!why.length || marriagesIn(h).length) return false;
+    if (why.includes('four nines') && h.filter(c => r(c) === 'A').length >= 2) return false;
+    return C.random() < 0.9;
   }
 
   function legalBids(st, p) {
@@ -543,6 +577,7 @@
     const dist = best.dist.concat(sampleDeclarer(hand, unknown, p, best.g, n * 2, st.contract));
     const pMake = probAtLeast(dist, st.contract, pe.bias);
     const barrelMust = st.players[p].barrel && st.contract < 120;
+    if (canRedealTalon(st) && pMake < 0.55) return { action: 'redeal' };
     if (pMake < (freeLeft(st, p) > 0 ? 0.3 : 0.15) && !barrelMust) return { action: 'concede' };
     let contract = st.contract;
     const opts = raiseOptions(st);
@@ -558,7 +593,7 @@
   // Helper for the human: suggestion of max bid from current hand rules
   const T = {
     PERSONAS, MARR, PTS, FREE_CONCEDES, freeLeft, SUITS, RANKS, BARREL, WIN, newGame, startRound, nextRound, legalBids, applyBid, raiseOptions,
-    finishTalon, concede, legalPlays, playCard, canDeclare, marriagesIn, maxBidFor, aiBid, aiTalon, aiPlay, trickWinner,
+    finishTalon, concede, redealReasons, answerRedeal, aiRedeal, prikupNines, canRedealTalon, talonRedeal, legalPlays, playCard, canDeclare, marriagesIn, maxBidFor, aiBid, aiTalon, aiPlay, trickWinner,
     _sampleDeclarer: sampleDeclarer, _cheapestGifts: cheapestGifts, _deck: deck,
     pts, ord, sortHand(hand, trump) {
       const order = ['S', 'H', 'C', 'D'];
