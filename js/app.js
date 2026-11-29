@@ -113,7 +113,7 @@
   // ----- home -----
   const GAMES = [
     { id: 'thousand', title: '1000', desc: 'Russian Тысяча for three: bidding, prikup, marriages, the barrel, bolts and samosval.', fan: ['AH', 'KH', 'QH', '10S'] },
-    { id: 'gin', title: 'Gin Rummy', desc: 'Classic gin: knock at 10, gin bonus, undercuts and layoffs. Game to 100.', fan: ['7D', '8D', '9D', 'KC'] },
+    { id: 'rummy', title: 'Rummy 500', desc: 'Take from deep in the discard pile, meld and lay off on anyone. First to 500, against one or two opponents.', fan: ['7D', '8D', '9D', 'KC'] },
     { id: 'cribbage', title: 'Cribbage', desc: 'Pegging and counting to 121, against one or two opponents.', fan: ['5H', '5S', 'JD', '10C'] },
   ];
 
@@ -189,13 +189,14 @@
   // ----- setup -----
   function Setup(gid) {
     const mod = App.games[gid];
-    const cfg = { opp: [], n: gid === 'thousand' ? 3 : (Store.get('cribN', 2)) };
+    const multi = gid === 'cribbage' || gid === 'rummy';
+    const cfg = { opp: [], n: gid === 'thousand' ? 3 : multi ? Store.get(gid + 'N', 2) : 2 };
     const need = () => (gid === 'thousand' ? 2 : gid === 'gin' ? 1 : cfg.n - 1);
     return {
       render() {
         const P = mod.personas;
         const opts = P.map(p => `<button class="opt ${cfg.opp.includes(p.id) ? 'on' : ''}" data-act="pick" data-id="${p.id}"><b>${p.name}</b><span>${p.style}</span></button>`).join('');
-        const seg = gid === 'cribbage' ? `<div class="seg"><button class="${cfg.n === 2 ? 'on' : ''}" data-act="n" data-n="2">2 players</button><button class="${cfg.n === 3 ? 'on' : ''}" data-act="n" data-n="3">3 players</button></div>` : '';
+        const seg = multi ? `<div class="seg"><button class="${cfg.n === 2 ? 'on' : ''}" data-act="n" data-n="2">2 players</button><button class="${cfg.n === 3 ? 'on' : ''}" data-act="n" data-n="3">3 players</button></div>` : '';
         const k = need();
         return `<div class="bar"><button class="btn ghost small" data-act="home">‹ Back</button><span class="title">${GAMES.find(x => x.id === gid).title}</span></div>
           <div class="setup">
@@ -217,7 +218,7 @@
           else { cfg.opp.push(d.id); while (cfg.opp.length > k) cfg.opp.shift(); }
           App.render();
         }
-        if (a === 'n') { cfg.n = +d.n; Store.set('cribN', cfg.n); while (cfg.opp.length > cfg.n - 1) cfg.opp.shift(); App.render(); }
+        if (a === 'n') { cfg.n = +d.n; Store.set(gid + 'N', cfg.n); while (cfg.opp.length > cfg.n - 1) cfg.opp.shift(); App.render(); }
         if (a === 'start') {
           let ids = cfg.opp.slice();
           if (ids.length < k) {

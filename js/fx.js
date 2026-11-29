@@ -8,6 +8,7 @@
     boris: { e: '🧔🏻', bg: '#7a4b2a' }, vera: { e: '👩🏼‍🦰', bg: '#7b2f4a' }, misha: { e: '👨🏻‍🦱', bg: '#2f5f7b' },
     galya: { e: '👵🏻', bg: '#6b3f8a' }, lev: { e: '👴🏻', bg: '#4a5a2a' },
     rosa: { e: '👩🏽', bg: '#9a3b3b' }, theo: { e: '👨🏾‍🦲', bg: '#3b4f9a' }, ivy: { e: '👩🏻‍🦳', bg: '#2f7a6a' }, sam: { e: '🧑🏼', bg: '#8a6a2a' },
+    max: { e: '🧑🏻‍🦰', bg: '#8a4a2a' }, dora: { e: '👩🏾', bg: '#2f6a8a' }, felix: { e: '👨🏼', bg: '#6a7a2a' }, tanya: { e: '👱🏽‍♀️', bg: '#8a2f5a' },
     walt: { e: '👨🏼‍🦳', bg: '#5a4a3a' }, june: { e: '👱🏻‍♀️', bg: '#a0527a' }, otto: { e: '🧔🏽‍♂️', bg: '#3a6a4a' }, nell: { e: '👩🏾‍🦱', bg: '#5a3a8a' },
   };
 
