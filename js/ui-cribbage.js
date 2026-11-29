@@ -123,6 +123,7 @@
       const order = st.show.order;
       let step, i, done;
       if (ui.cnt) ({ step, i, done } = ui.cnt);
+      else if (st.phase === 'show') { step = st.show.step; i = 0; done = false; } // about to count: nothing revealed yet
       else { step = Math.max(0, st.show.step - 1); i = order[step].res.items.length; done = true; }
       const it = order[step];
       const items = it.res.items;
@@ -132,7 +133,7 @@
       const cards = it.cards.map(c => H(c, { cls: hl.has(c) ? 'hl' : '' })).join('');
       const starter = H(st.starter, { cls: hl.has(st.starter) ? 'hl' : '' });
       let run = 0;
-      const lines = items.slice(0, i).map((x, k) => { run += x.pts; return `<div class="on ${k === i - 1 ? 'cur' : ''}">${x.kind} <b>${x.pts}</b> → ${run}</div>`; }).join('');
+      const lines = items.slice(0, i).map((x, k) => { run += x.pts; return `<div class="on ${k === i - 1 ? 'cur' : ''}">${x.kind} <b>+${x.pts}</b> = ${run}</div>`; }).join('');
       const total = done ? `<div class="tot">${it.res.total === 0 ? 'Nothing — 0' : 'Total ' + it.res.total}</div>` : '';
       return `<div class="pile" data-act="skipCount"><div class="lbl" style="font-size:16px">${who} ${it.what}${it.what === 'crib' ? '' : ''} · ${step + 1} of ${order.length}</div>
           <div class="row" style="gap:10px;padding-top:16px">${cards}<div style="width:18px"></div><div class="pile"><div class="lbl">starter</div>${starter}</div></div></div>
@@ -146,7 +147,7 @@
       if (st.phase === 'discard') {
         return `${left}<div class="pile"><div class="lbl">${cribLbl}</div><div class="row cardrow tight">${A.backs(st.crib.length) || '<div class="card slot"></div>'}</div></div>`;
       }
-      if (st.phase === 'peg') {
+      if (st.phase === 'peg' || (ui.lastSeq && st.peg)) {
         const seq = ui.lastSeq || st.peg.seq;
         const own = seqOwners(seq);
         const cnt = ui.lastSeq ? ui.lastSeq.reduce((a, c) => a + X.val(c), 0) : st.peg.count;
@@ -172,6 +173,8 @@
         if (ui.lastSeq) pr = `Count resets. <span style="font-weight:400;color:var(--muted)">(tap the cards to continue)</span>`;
         else if (st.turn === 0) pr = `Your play — keep the count at 31 or under.`;
         else pr = `${A.esc(P[st.turn].name)} to play…`;
+      } else if (st.phase === 'show' && ui.lastSeq) {
+        pr = 'Last card played — time to count.';
       } else if (st.phase === 'show') {
         if (ui.cnt && ui.cnt.done) { pr = 'Counted.'; acts = `<button class="btn" data-act="showNext">Next hand to count ›</button>`; }
         else { pr = 'Counting… <span style="font-weight:400;color:var(--muted)">(tap the cards to skip)</span>'; }
