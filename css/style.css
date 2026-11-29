@@ -263,8 +263,10 @@ body:not(.classic) .sym-D { color: #7fb2ff; } body:not(.classic) .sym-C { color:
 .table.rummy { --cw: min(10.5vw, 12vh, 104px); }
 .rtable { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 14px; overflow: auto; }
 .rtable .card.mini { --cw: min(54px, 6.6vw); }
-.rpile { display: flex; align-items: flex-end; overflow-x: auto; padding: 16px 4px 4px; max-width: 100%; }
-.rpile .card { margin-right: calc(var(--cw) * -.5); }
+.rpile { display: flex; align-items: flex-end; overflow-x: auto; padding: 16px 4px 6px; max-width: 100%; }
+.rtable .rpile .card.mini, .rtable .pile.stockpile .card.mini { --cw: min(82px, 9.5vw); }
+.rpile .card { margin-right: calc(var(--cw) * -.58); }
+.rpile .card:last-child { box-shadow: 0 0 0 2px rgba(240,195,90,.75), 0 4px 10px rgba(0,0,0,.45); }
 .rpile .card:last-child { margin-right: 0; }
 .rpile .card.hl { transform: translateY(-12px); }
 .melds { display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; }

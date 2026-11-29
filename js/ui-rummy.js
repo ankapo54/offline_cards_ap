@@ -181,7 +181,7 @@
           <div class="opps">${P.slice(1).map((_, i) => oppPanel(i + 1)).join('')}</div>
           <div class="rtable">
             <div class="row" style="gap:16px;align-items:flex-end">
-              <div class="pile ${canStock ? 'tap' : ''}" ${canStock ? 'data-act="stock"' : ''}><div class="lbl">Stock · ${st.stock.length}</div>${st.stock.length ? H(null, { back: true, cls: 'mini' }) : '<div class="card slot mini"></div>'}</div>
+              <div class="pile stockpile ${canStock ? 'tap' : ''}" ${canStock ? 'data-act="stock"' : ''}><div class="lbl">Stock · ${st.stock.length}</div>${st.stock.length ? H(null, { back: true, cls: 'mini' }) : '<div class="card slot mini"></div>'}</div>
               <div class="pile" style="min-width:0;flex:1"><div class="lbl">Discard pile · ${st.discard.length}${myTurn() && st.phase === 'draw' ? ' — tap any card' : ''}</div><div class="rpile">${pileHTML()}</div></div>
             </div>
             <div class="melds">${meldsHTML()}</div>
